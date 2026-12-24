@@ -2,21 +2,27 @@
 (function (raiz) {
   'use strict';
   const FAMILIAS = ['Empuje', 'Jalón', 'Piernas', 'Abdomen'];
-  const ZONAS = ['Cuerpo completo', 'Pecho', 'Espalda', 'Hombro', 'Brazo', 'Piernas', 'Abdomen'];
+  const ZONAS = ['Cuerpo completo', 'Pecho', 'Espalda', 'Hombro', 'Brazo', 'Piernas', 'Abdomen', 'Cuello', 'Calentamiento', 'Elasticidad', 'Cardio'];
+  const TIPOS = ['Calistenia', 'Pesas', 'Aparatos'];
   const NIVELES = ['', 'Principiante', 'Intermedio', 'Avanzado'];
   const EQUIPO = { barra: 'Barra fija', argollas: 'Argollas', mancuernas: 'Mancuernas', discos: 'Barra con discos', banco: 'Banco', poleas: 'Poleas', aparatos: 'Aparatos' }, EQ = Object.keys(EQUIPO);
   /* Catálogo: una sola fuente, los archivos zona-*.js. Cada ejercicio cuenta en una sola zona. */
-  const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen'].map(z => require('./zona-' + z + '.js'))) : raiz.Zonas;
+  const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen', 'cuello', 'calentamiento', 'elasticidad', 'cardio'].map(z => require('./zona-' + z + '.js'))) : raiz.Zonas;
   const CAT = ZONAS.slice(1).flatMap(z => Z[z].map(x => { const { fig, ...e } = x, peso = e.sinPeso ? '' : e.equipo.includes('mancuernas') ? 'Peso por mancuerna' : e.equipo.includes('discos') ? 'Peso total de la barra' : e.equipo.some(q => q === 'poleas' || q === 'aparatos') ? 'Peso en el aparato' : ''; return { ...e, zona: z, zonas: [z], series: 3, peso, familia: e.familia || (peso ? 'Pesas' : 'Calistenia'), nivel: e.nivel || 0 }; }));
   const POR = Object.fromEntries(CAT.map(e => [e.id, e]));
   /* Cada ejercicio vive en un solo nivel de la familia de su músculo. Los de progresión conservan el suyo; los demás entran al primer nivel de su dificultad, salvo los que aquí van más arriba. */
-  const MUSCULOS = { Pecho: 'Empuje', Hombro: 'Empuje', 'Tríceps': 'Empuje', Espalda: 'Jalón', 'Bíceps': 'Jalón', 'Cuádriceps': 'Piernas', Femoral: 'Piernas', 'Glúteo': 'Piernas', Pantorrilla: 'Piernas', Abdomen: 'Abdomen' };
+  const MUSCULOS = { Pecho: 'Empuje', Hombro: 'Empuje', 'Tríceps': 'Empuje', Espalda: 'Jalón', Trapecio: 'Jalón', 'Espalda baja': 'Jalón', 'Bíceps': 'Jalón', Antebrazo: 'Jalón', Cuello: '', 'Cuádriceps': 'Piernas', Femoral: 'Piernas', 'Glúteo': 'Piernas', 'Aductores y abductores': 'Piernas', Pantorrilla: 'Piernas', Abdomen: 'Abdomen', Oblicuos: 'Abdomen', Calentamiento: '', Elasticidad: '', Cardio: '' };
+  /* Los de músculo sin familia ('') no tienen progresión: su nivel es Principiante, Intermedio o Avanzado. */
+  const PASA = { 'abduccion-polea': 'Aductores y abductores', 'abduccion-pie': 'Aductores y abductores', 'abduccion-maquina': 'Aductores y abductores' }, ALIAS = { Lumbar: 'Espalda baja' };
+  /* Tipo: aparatos y poleas; mancuernas y barra con discos; o tu propio cuerpo. En un aparato donde sólo te apoyas, el peso es tu cuerpo. */
+  const ASISTE = ['dominada-asistida', 'fondos-asistidos'];
+  const tipoDe = e => e.equipo.includes('poleas') ? 'Aparatos' : e.equipo.includes('mancuernas') && !e.equipo.includes('aparatos') ? 'Pesas' : e.tipo || (ASISTE.includes(e.id) ? 'Aparatos' : e.sinPeso ? 'Calistenia' : e.equipo.some(q => q === 'poleas' || q === 'aparatos') ? 'Aparatos' : e.equipo.some(q => q === 'mancuernas' || q === 'discos') ? 'Pesas' : 'Calistenia');
   const SUBE = {
     2: 'flexion-banco press-piso press-banca-guiada press-inclinado-maquina elevacion-lateral elevacion-frontal rotacion-externa-polea pajaro-maquina fondos-silla patada-triceps fondos-maquina remo-mancuerna remo-argollas remo-una-mano-banco remo-polea-una-mano dominada-asistida encogimiento-barra curl-martillo curl-alternado curl-sentado curl-cuerda-polea zancada-atras sentadilla-copa subida-banco sentadilla-pared puente-banco peso-muerto-polea curl-femoral-polea sentadilla-sumo puente-mancuerna patada-polea sumo-mancuerna elevacion-talones puntas-sostener talones-sentado-mancuernas talones-maquina-sentado encogimiento-inverso encogimiento-polea pallof rodillas-paralelas inclinacion-lateral',
     3: 'press-alterno-piso aperturas-piso pullover-piso press-banco-mancuernas press-hombro elevacion-frontal-disco pajaros-mancuernas y-boca-abajo fondos-banco flexion-cerrada-rodillas press-cerrado-piso',
     5: 'flexion-mancuernas flexion-un-pie flexion-argollas-inclinada press-inclinado-barra press-declinado-barra aperturas-inclinadas aperturas-poleas-banco cruce-polea-baja cruce-una-mano flexion-pica press-militar-barra press-una-mano press-hombro-polea jalon-cara-argollas flexion-diamante press-cerrado extension-una-polea extension-una-cabeza' };
   const sube = Object.fromEntries(Object.entries(SUBE).flatMap(([n, t]) => t.split(' ').map(id => [id, +n])));
-  for (const e of CAT) { e.musculo = MUSCULOS[e.grupo] ? e.grupo : e.zona; e.fam = MUSCULOS[e.musculo]; e.escalon = e.nivel || sube[e.id] || (e.fam === 'Empuje' ? [0, 1, 4, 6] : [0, 1, 3, 4])[e.dif]; }
+  for (const e of CAT) { e.tipo = tipoDe(e); e.musculo = e.musculo || PASA[e.id] || ALIAS[e.grupo] || (e.grupo in MUSCULOS ? e.grupo : e.zona); e.fam = MUSCULOS[e.musculo]; e.escalon = !e.fam ? e.dif : e.nivel || e.escalon || sube[e.id] || (e.fam === 'Empuje' ? [0, 1, 4, 6] : [0, 1, 3, 4])[e.dif]; }
   const delNivel = (f, n) => { const o = Object.keys(MUSCULOS); return CAT.filter(e => e.fam === f && e.escalon === n).sort((a, b) => (a.nivel ? 0 : 1) - (b.nivel ? 0 : 1) || o.indexOf(a.musculo) - o.indexOf(b.musculo)); };
   const familia = f => CAT.filter(e => e.familia === f).sort((a, b) => a.nivel - b.nivel);
   const DESCANSO = 60;
@@ -36,9 +42,9 @@
   function lejos(e, dif, niveles) { if (e.nivel && e.nivel < (niveles[e.familia] || 1)) return 4; if (esActual(e, niveles) && e.dif >= dif) return 0; return PASO[dif][e.dif]; }
   function posibles(pide, mem) {
     const eq = pide.equipo || [], solo = pide.solo || null, quita = pide.quita || [], g = pide.grupos || [];
-    return CAT.filter(e => puede(e, eq) && !mem.vetados.includes(e.id) && !e.equipo.some(q => quita.includes(q)) && (!solo || (solo.length ? e.equipo.some(q => solo.includes(q)) : !e.equipo.length)) && (!g.length || g.includes(e.grupo) || !CAT.some(x => x.zona === e.zona && g.includes(x.grupo))));
+    return CAT.filter(e => puede(e, eq) && !mem.vetados.includes(e.id) && !e.equipo.some(q => quita.includes(q)) && (!solo || (solo.length ? e.equipo.some(q => solo.includes(q)) : !e.equipo.length)) && (!g.length || g.includes(e.grupo) || g.includes(e.musculo) || !CAT.some(x => x.zona === e.zona && (g.includes(x.grupo) || g.includes(x.musculo)))));
   }
-  const orden = mem => { const v = Object.entries(mem.usos).sort((a, b) => a[1] - b[1]).map(x => x[0]); return id => v.includes(id) ? 100 + 100 * (v.indexOf(id) + 1) / v.length : 0; };
+  const orden = mem => { const v = Object.entries(mem.usos).sort((a, b) => a[1] - b[1]), m = new Map(v.map((x, k) => [x[0], 100 + 100 * (k + 1) / v.length])); return id => m.get(id) || 0; };
 
   /* Arma una rutina. Nunca usa equipo que no esté marcado ni lo que está en «No me gusta».
      pide = {zonas, sin, grupos, minutos, cuantos, equipo, solo, quita, nivel}. mem = {ultimas: {zona: ids}, usos: {id: turno}, vetados: ids}. */
@@ -49,11 +55,11 @@
     zonas = zonas.filter(z => !sin.includes(z)); const libres = posibles(pide, mem);
     /* Por zona: primero lo que no salió la última vez; reparte músculos y equipo. */
     const cola = z => {
-      const c = libres.filter(e => e.zona === z), ult = mem.ultimas[z] || [], o = [], g = {}, q = {};
-      while (c.length) {
+      const ult = mem.ultimas[z] || [], o = [], g = {}, q = {}, c = libres.filter(e => e.zona === z).map(e => { const l = lejos(e, dif, niveles); return { e, ek: e.equipo.join(), fijo: (l >= 4 ? 4 : ult.includes(e.id) ? 2 + l : l) * 1e4 + uso(e.id) + (esActual(e, niveles) ? -250 : e.nivel ? 150 : 0) }; });
+      while (c.length && o.length < 120) { // una rutina lleva 12 como máximo
         let m = 0, mc = Infinity;
-        c.forEach((e, k) => { const l = lejos(e, dif, niveles), tier = l >= 4 ? 4 : ult.includes(e.id) ? 2 + l : l, ek = e.equipo.join(), v = tier * 1e4 + (g[e.grupo] || 0) * 300 + (q[ek] || 0) * 60 + uso(e.id) + (esActual(e, niveles) ? -250 : e.nivel ? 150 : 0) + k * .1; if (v < mc) { mc = v; m = k; } });
-        const e = c.splice(m, 1)[0]; o.push(e); g[e.grupo] = (g[e.grupo] || 0) + 1; const ek = e.equipo.join(); q[ek] = (q[ek] || 0) + 1;
+        c.forEach((x, k) => { const v = x.fijo + (g[x.e.grupo] || 0) * 300 + (q[x.ek] || 0) * 60 + k * .1; if (v < mc) { mc = v; m = k; } });
+        const { e, ek } = c.splice(m, 1)[0]; o.push(e); g[e.grupo] = (g[e.grupo] || 0) + 1; q[ek] = (q[ek] || 0) + 1;
       }
       return o;
     };
@@ -98,10 +104,11 @@
   /* ---------- Cuadro de texto ---------- */
   const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, doce: 12, quince: 15, veinte: 20, veinticinco: 25, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60 };
   const PAL = {
-    'Cuerpo completo': 'cuerpo completo|todo el cuerpo|cuerpo entero|de todo', 'Pecho': 'pecho|pectoral(?:es)?|empuje|flexion(?:es)?|lagartijas?', 'Espalda': 'espalda|dorsal(?:es)?|jalon|dominadas?|remo',
-    'Hombro': 'hombros?', 'Brazo': 'brazos?|biceps|triceps|curl', 'Piernas': 'piernas?|gluteos?|cuadriceps|femoral(?:es)?|isquios?|sentadillas?|zancadas?|muslos?|pantorrillas?', 'Abdomen': 'abdomen|abdominal(?:es)?|abs|core|panza|plancha'
+    'Cuerpo completo': 'cuerpo completo|todo el cuerpo|cuerpo entero|de todo', 'Pecho': 'pecho|pectoral(?:es)?|empuje|flexion(?:es)?|lagartijas?', 'Espalda': 'espalda(?: baja)?|dorsal(?:es)?|jalon|dominadas?|remo|trapecios?|lumbar(?:es)?',
+    'Hombro': 'hombros?', 'Brazo': 'brazos?|biceps|triceps|curl|antebrazos?', 'Piernas': 'piernas?|gluteos?|cuadriceps|femoral(?:es)?|isquios?|sentadillas?|zancadas?|muslos?|pantorrillas?|aductor(?:es)?|abductor(?:es)?', 'Abdomen': 'abdomen|abdominal(?:es)?|abs|core|panza|plancha|oblicuos?',
+    'Cuello': 'cuello|cervical(?:es)?', 'Calentamiento': 'calentamiento|calentar|movilidad', 'Elasticidad': 'elasticidad|estiramientos?|estirar(?:me)?|flexibilidad', 'Cardio': 'cardio'
   };
-  const GRU = { 'Bíceps': 'biceps', 'Tríceps': 'triceps', 'Glúteo': 'gluteos?', 'Cuádriceps': 'cuadriceps', 'Femoral': 'femoral(?:es)?|isquios?', 'Pantorrilla': 'pantorrillas?' };
+  const GRU = { 'Bíceps': 'biceps', 'Tríceps': 'triceps', 'Glúteo': 'gluteos?', 'Cuádriceps': 'cuadriceps', 'Femoral': 'femoral(?:es)?|isquios?', 'Pantorrilla': 'pantorrillas?', 'Antebrazo': 'antebrazos?', 'Trapecio': 'trapecios?', 'Espalda baja': 'espalda baja|lumbar(?:es)?', 'Oblicuos': 'oblicuos?', 'Aductores y abductores': 'aductor(?:es)?|abductor(?:es)?' };
   const limpia = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   function entender(texto) {
     let t = ' ' + limpia(texto) + ' '; const o = { zonas: [], sin: [], grupos: [], minutos: 0, cuantos: 0, nivel: 0, equipo: null, claro: false };
@@ -153,10 +160,11 @@
     if (i.reps && !e.seg) o.reps = Math.round(n(i.reps, 1, 100) || e.reps); if (i.seg && e.seg) o.seg = Math.round(n(i.seg, 5, 600) || e.seg); if (e.peso && n(i.kg, 0, 500)) o.kg = Math.round(n(i.kg, 0, 500) * 2) / 2;
     if (i.descanso !== undefined && i.descanso !== null && n(i.descanso, 0, 600) !== null) o.descanso = Math.round(n(i.descanso, 0, 600)); return o;
   }
-  const empaca = r => { const c = b64.de(JSON.stringify({ n: r.nombre, i: r.items })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
+  const dias = a => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(d => Number.isInteger(d) && d >= 1 && d <= 7))].sort((x, y) => x - y); // 1 lunes … 7 domingo
+  const empaca = r => { const d = dias(r.dias), c = b64.de(JSON.stringify({ n: r.nombre, i: r.items, ...(d.length ? { d } : {}) })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
   function desempaca(t) {
     const m = [String(t), String(t).replace(/\s+/g, '')].map(x => x.match(/ENTRENA1\.([\w-]+)\.([0-9a-z]+)/)).find(x => x && suma(x[1]) === x[2]); if (!m) return null; // el segundo intento es por si el correo partió el renglón
-    try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = a.map(renglon).filter(Boolean).slice(0, 30); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length } : null; } catch (_) { return null; }
+    try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = a.map(renglon).filter(Boolean).slice(0, 30); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length, dias: dias(d.d) } : null; } catch (_) { return null; }
   }
 
   /* ---------- Niveles: sube con dos entrenamientos seguidos con todas las series ---------- */
@@ -170,6 +178,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, delNivel };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);

@@ -20,7 +20,7 @@
 
   /* Cada postura: c cadera · t ángulo del torso · p pie · p2 pie lejano · m mano · f ángulo del pie · n inclinación de la cabeza.
      p y m aceptan: [x,y] fijo, {r:[x,y]} relativo a cadera u hombro, {a,l} polar, {b:[brazo,antebrazo]} en ángulos. */
-  const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen'].map(z => { try { return require('./zona-' + z + '.js'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return {}; } })) : raiz.Zonas;
+  const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen', 'cuello', 'calentamiento', 'elasticidad', 'cardio'].map(z => { try { return require('./zona-' + z + '.js'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return {}; } })) : raiz.Zonas;
   const F = {}; for (const z in Z) for (const e of Z[z]) F[e.id] = e.fig;
 
   function punto(def, base, l) {

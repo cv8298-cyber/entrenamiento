@@ -10,6 +10,7 @@
   const nuevoId = () => { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
 
   /* ---------- Datos ---------- */
+  const conDias = (r, a) => { const d = R.dias(a); if (d.length) r.dias = d; else delete r.dias; return r; }; // los días de la semana de una rutina: 1 lunes … 7 domingo
   function sano(e) {
     e = e && typeof e === 'object' ? e : {}; const o = (x, d) => x && typeof x === 'object' && !Array.isArray(x) ? x : d, n = { ...e, version: 1 };
     n.niveles = {}; n.rachas = {}; for (const f of R.FAMILIAS) { const t = R.familia(f).length; n.niveles[f] = Math.min(t, Math.max(1, Math.round(o(e.niveles, {})[f]) || 1)); n.rachas[f] = Math.min(2, Math.max(0, Math.round(o(e.rachas, {})[f]) || 0)); }
@@ -19,18 +20,18 @@
     const items = a => (Array.isArray(a) ? a : []).map(R.renglon).filter(Boolean), txt = (x, d) => typeof x === 'string' && x.trim() ? x.slice(0, 60) : d;
     n.rutina = items(e.rutina); n.dia = String(e.dia || ''); n.historial = Array.isArray(e.historial) ? e.historial : []; n.avisos = Array.isArray(e.avisos) ? e.avisos : [];
     n.hecha = e.hecha && Array.isArray(e.hecha.zonas) ? e.hecha : null; // de qué es la rutina en pantalla
-    n.mias = (Array.isArray(e.mias) ? e.mias : []).filter(m => m && typeof m.id === 'string').map(m => ({ ...m, nombre: txt(m.nombre, 'Mi rutina'), items: items(m.items) }));
-    n.borrador = e.borrador && typeof e.borrador === 'object' ? { id: e.borrador.id || null, nombre: typeof e.borrador.nombre === 'string' ? e.borrador.nombre.slice(0, 60) : '', items: items(e.borrador.items) } : null;
+    n.mias = (Array.isArray(e.mias) ? e.mias : []).filter(m => m && typeof m.id === 'string').map(m => conDias({ ...m, nombre: txt(m.nombre, 'Mi rutina'), items: items(m.items) }, m.dias));
+    n.borrador = e.borrador && typeof e.borrador === 'object' ? conDias({ id: e.borrador.id || null, nombre: typeof e.borrador.nombre === 'string' ? e.borrador.nombre.slice(0, 60) : '', items: items(e.borrador.items) }, e.borrador.dias) : null;
     const me = o(e.memoria, {}); n.memoria = { ultimas: {}, usos: {}, vetados: (Array.isArray(me.vetados) ? me.vetados : []).filter(k => R.POR[k]) };
     for (const z in o(me.ultimas, {})) if (Array.isArray(me.ultimas[z])) n.memoria.ultimas[z] = me.ultimas[z].filter(k => R.POR[k]); for (const k in o(me.usos, {})) if (R.POR[k] && me.usos[k] > 0) n.memoria.usos[k] = +me.usos[k];
     const s = o(e.sesion, null); n.sesion = null;
     if (s) { const it = items(s.items); if (it.length && s.i >= 0 && s.i < it.length) n.sesion = { ...s, items: it, s: Math.max(0, Math.min(it[s.i].series - 1, +s.s || 0)), hechas: it.map((_, k) => ({ listas: +((s.hechas || [])[k] || {}).listas || 0, intentadas: +((s.hechas || [])[k] || {}).intentadas || 0 })), fase: ['serie', 'descanso', 'tiempo'].includes(s.fase) ? s.fase : 'serie', hist: (Array.isArray(s.hist) ? s.hist : []).filter(h => h && it[h.i] && h.s >= 0 && h.s < it[h.i].series) }; }
     return n;
   }
-  const bib0 = () => ({ q: '', zona: '', equipo: '', nivel: 0, mus: '', esc: 0 });
+  const bib0 = () => ({ q: '', zona: '', equipo: '', nivel: 0, mus: '', esc: 0, tipos: [] });
   let local = null; if (!puente) { try { local = JSON.parse(localStorage.getItem(CLAVE + (MAC ? '-mac' : ''))); } catch (_) { local = null; } }
   let E = sano(puente ? window.ESTADO84 : local);
-  const ui = { pant: 'rutina', sel: 0, det: false, opciones: false, texto: '', dice: '', no: false, aviso: '', fam: 'Empuje', niv: 0, kg: {}, fin: null, base: null, guardar: null, bib: bib0(), info: null, nmus: '', dest: '', elige: null, va: null, pip: 0, traer: null, dicho: '', error: puente && window.ERROR84 || '' };
+  const ui = { pant: 'rutina', sel: 0, det: false, opciones: false, texto: '', dice: '', no: false, aviso: '', fam: 'Empuje', niv: 0, kg: {}, fin: null, base: null, guardar: null, bib: bib0(), info: null, nmus: '', dest: '', elige: null, va: null, pip: 0, traer: null, dicho: '', ver: 60, error: puente && window.ERROR84 || '' };
   function guarda() {
     if (puente) { puente.postMessage({ tipo: 'guardar', estado: JSON.stringify(E) }); return; }
     try { localStorage.setItem(CLAVE + (MAC ? '-mac' : ''), JSON.stringify(E)); ui.error = ''; } catch (_) { ui.error = 'No se pudo guardar en este aparato.'; }
@@ -39,7 +40,17 @@
   const pon = a => { E.rutina = a.items; E.dia = hoy(); E.hecha = { zonas: E.pide.zonas, sin: E.pide.sin, grupos: E.pide.grupos }; ui.aviso = a.aviso; ui.sel = 0; ui.guardar = null; };
   const nueva = () => pon(arma());
   const anota = () => { if (E.rutina.length) E.memoria = R.recuerda(E.memoria, E.rutina); }; // para que la siguiente sea distinta
-  if (!E.sesion && (E.dia !== hoy() || !E.rutina.length)) { anota(); nueva(); }
+  /* Rutina del día: la que tiene marcado el día de hoy. Si no hay, se arma sola como siempre. */
+  const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], diaSem = () => (new Date().getDay() + 6) % 7 + 1, hoyHecha = id => E.historial.some(h => h && h.mia === id && h.dia === hoy());
+  const tocan = () => E.mias.filter(m => m.items.length && (m.dias || []).includes(diaSem()));
+  const ponMia = m => { E.rutina = JSON.parse(JSON.stringify(m.items)); E.dia = hoy(); E.hecha = { zonas: [...new Set(m.items.map(i => R.POR[i.id].zona))], nombre: m.nombre, mia: m.id }; ui.aviso = ''; ui.sel = 0; ui.guardar = null; };
+  const inicia = () => { const m = tocan().find(x => !hoyHecha(x.id)); if (m) ponMia(m); else nueva(); };
+  const otroDia = vacia => { if (E.sesion || (E.dia === hoy() && !(vacia && !E.rutina.length))) return false; anota(); inicia(); return true; };
+  /* Después de cambiar una rutina o sus días: lo que se ve hoy queda al corriente. `id` es la que acaba de recibir el día. */
+  function refrescaHoy(id) { const ve = E.hecha && E.hecha.mia, m = ve && E.mias.find(x => x.id === ve); if (ve) { if (m && tocan().includes(m)) ponMia(m); else inicia(); } else if (id && !hoyHecha(id)) { const n = tocan().find(x => x.id === id); if (n) ponMia(n); } }
+  /* Un borrador vacío o igual a la rutina guardada no es un borrador: no se queda colgado. */
+  function sueltaB() { const b = E.borrador; if (!b) return; const m = b.id && E.mias.find(x => x.id === b.id), j = r => JSON.stringify([(r.nombre || '').trim(), r.items, R.dias(r.dias)]); if (b.items.length && !(m && j(m) === j(b))) return; E.borrador = null; guarda(); }
+  otroDia(true);
 
   /* ---------- Piezas ---------- */
   const fig = (id, modo, clase) => `<div class="${clase || 'fig'}"><canvas data-fig="${id}" data-modo="${modo || 'mov'}" role="img" aria-label="${X(R.POR[id].nombre)}${modo === 'ini' ? ', inicio' : modo === 'fin' ? ', final' : ', en movimiento'}"></canvas></div>`;
@@ -61,7 +72,7 @@
   const veces = i => { const e = R.POR[i.id]; return R.cuanto(i) + (e.seg ? ' segundos' : ' veces'); };
   const resumen = it => { if (!it.length) return 'Sin ejercicios'; const p = new Set(it.map(i => !!R.POR[i.id].peso)), ser = [...new Set(it.map(i => i.series))]; return `${p.size === 2 ? 'Calistenia y pesas' : p.has(true) ? 'Pesas' : 'Calistenia'} · ${it.length} ${it.length === 1 ? 'ejercicio' : 'ejercicios'} · ${ser.length === 1 ? ser[0] + (ser[0] === 1 ? ' serie' : ' series') + (it.length > 1 ? ' cada uno' : '') : 'de ' + Math.min(...ser) + ' a ' + Math.max(...ser) + ' series'} · unos ${R.minutos(it)} min`; };
   const cabeza = () => E.hecha && E.hecha.nombre ? E.hecha.nombre : zonaTxt({ sin: [], ...(E.hecha || E.pide) });
-  const diceHTML = () => { const p = E.pide; return X(ui.dice || zonaTxt(p) + ' · ' + R.NIVELES[p.nivel] + ' · ' + (p.minutos ? p.minutos + ' min' : 'sin límite de tiempo') + ' · ' + nEq(usa(p))) + (ui.aviso ? ' <b>' + X(ui.aviso) + '</b>' : ''); };
+  const diceHTML = () => { const p = E.pide; if (!ui.dice && !ui.texto && E.hecha && E.hecha.mia) return 'Es tu rutina para hoy, ' + new Date().toLocaleDateString('es-MX', { weekday: 'long' }) + '. Si prefieres otra, escríbela o abre Opciones.'; return X(ui.dice || zonaTxt(p) + ' · ' + R.NIVELES[p.nivel] + ' · ' + (p.minutos ? p.minutos + ' min' : 'sin límite de tiempo') + ' · ' + nEq(usa(p))) + (ui.aviso ? ' <b>' + X(ui.aviso) + '</b>' : ''); };
   const conValor = (a, v) => v && !a.includes(v) ? [...a, v].sort((x, y) => x - y) : a; // si escribes 25 minutos, aparece y queda marcado el 25
   function opcionesHTML() {
     const p = E.pide, hoyS = [...(p.solo ? [p.solo.length ? 'Sólo con ' + R.lista(p.solo.map(q => R.EQUIPO[q])) : 'Sin equipo'] : []), ...p.quita.map(q => 'Sin ' + R.EQUIPO[q].toLowerCase()), ...p.sin.map(z => 'Sin ' + z.toLowerCase()), ...p.grupos.map(g => 'Sólo ' + g.toLowerCase())], v = E.memoria.vetados.length;
@@ -75,12 +86,14 @@
   }
   const guardarUI = () => ui.guardar === null ? '' : `<form class="nota guarda" data-a="guardarF"><label for="nombreR">Nombre</label><input id="nombreR" maxlength="60" value="${X(ui.guardar)}" autocomplete="off" enterkeyhint="done"><button class="b p" type="submit">Guardar</button><button class="b" type="button" data-a="noGuardar">Cancelar</button></form>`;
   const dichoUI = () => ui.dicho ? `<div class="nota bien" role="status"><span>${X(ui.dicho)}</span></div>` : '';
+  const tocanUI = () => { const t = tocan(), ve = E.hecha && E.hecha.mia; return t.length && (t.length > 1 || t[0].id !== ve) ? `<div class="nota toca"><b>Hoy te toca:</b><div class="chips">${t.map(m => chip('ponHoy', m.id, m.id === ve, m.nombre + (hoyHecha(m.id) ? ' · hecha ✓' : ''))).join('')}</div></div>` : ''; };
+  const diasUI = (a, id) => `<div class="dias" role="group" aria-label="Días de la semana">${DIAS.map((d, k) => `<button type="button" class="chip" data-a="dia" data-v="${k + 1}" data-id="${id}" aria-pressed="${(a || []).includes(k + 1)}">${d}</button>`).join('')}</div>`;
   function vRutina() {
     const it = E.rutina, s = E.sesion, e = it[ui.sel] && R.POR[it[ui.sel].id];
     return `<section class="pant">
       <header class="cab"><div><h1>Rutina de hoy · ${X(cabeza())}</h1><p class="sub">${resumen(it)}</p></div><div class="bot"><button class="b" data-a="guardar" ${it.length ? '' : 'disabled'}>Guardar</button><button class="b" data-a="mias">Mis rutinas</button><button class="b" data-a="niveles">Mis niveles</button><button class="b p" data-a="empezar" ${it.length ? '' : 'disabled'}>Empezar</button></div></header>
       ${ui.error ? `<div class="nota"><span class="dice no">${X(ui.error)}</span></div>` : ''}${guardarUI()}${dichoUI()}
-      ${s ? `<div class="nota"><span><b>Tienes una rutina a la mitad.</b> ${X(R.POR[s.items[s.i].id].nombre)} · ejercicio ${s.i + 1} de ${s.items.length}</span><button class="b p" data-a="continuar">Continuar</button><button class="b" data-a="descartar" data-seguro="¿Descartar? Toca otra vez">Descartar</button></div>` : ''}
+      ${tocanUI()}${s ? `<div class="nota"><span><b>Tienes una rutina a la mitad.</b> ${X(R.POR[s.items[s.i].id].nombre)} · ejercicio ${s.i + 1} de ${s.items.length}</span><button class="b p" data-a="continuar">Continuar</button><button class="b" data-a="descartar" data-seguro="¿Descartar? Toca otra vez">Descartar</button></div>` : ''}
       <form class="armar" data-a="armar"><div class="fila"><input id="texto" value="${X(ui.texto)}" placeholder="Escribe o dicta: «espalda con poleas en 30 minutos»" aria-label="Qué quieres entrenar" autocomplete="off" enterkeyhint="go"><button class="b" type="submit">Armar</button><button class="b" type="button" data-a="opciones" aria-expanded="${ui.opciones}">Opciones ${ui.opciones ? '▴' : '▾'}</button></div>
       <p class="dice ${ui.no ? 'no' : ''}" id="dice">${diceHTML()}</p>
       ${ui.opciones ? `<div class="op" id="op">${opcionesHTML()}</div>` : ''}</form>
@@ -108,7 +121,7 @@
       : `<h1>${e.nombre}</h1><p class="sub">Serie ${s.s + 1} de ${it.series}</p><div class="enorme" ${s.fase === 'tiempo' ? 'id="reloj" role="timer"' : ''}>${s.fase === 'tiempo' ? reloj(s.fin - Date.now()) : que}</div>${s.fase === 'tiempo' ? resto(s) : `<p class="corre">Tiempo de esta serie: <b id="corre">${va(s)}</b></p>`}${e.lado ? '<p><b>Por lado:</b> primero uno y luego el otro.</p>' : ''}<p>${e.clave}</p>${pesoUI(e)}<div class="acc">${e.seg && s.fase === 'serie' ? `<button class="b p" data-a="cuenta">Empezar ${R.cuanto(it)} s</button>` : '<button class="b p" data-a="lista">Serie lista</button>'}<div class="dos atras">${ant}<button class="liga" data-a="incompleta">No la completé</button></div></div>`;
     return `<section class="pant"><header class="barra"><button class="b" data-a="salir">Salir</button><div class="tramos" aria-hidden="true">${tramos}</div><span class="cuenta">${MAC || innerWidth >= 700 ? 'Ejercicio ' : ''}${s.i + 1} de ${s.items.length}</span></header><div class="ent"><div class="escena">${fig(e.id)}${ui.va ? `<p class="va" id="va" role="status">${X(ui.va.txt)}</p>` : ''}</div><div class="lado">${pares(e.id)}${lado}</div></div></section>`;
   }
-  function empezar(items, nombre) { items.forEach(i => { if (i.kg) ui.kg[i.id] = i.kg; }); E.sesion = { id: nuevoId(), nombre: nombre || undefined, items: items.map(i => ({ ...i })), i: 0, s: 0, fase: 'serie', fin: 0, desde: Date.now(), hist: [], inicio: Date.now(), hechas: items.map(() => ({ listas: 0, intentadas: 0 })) }; ui.pant = 'entrenando'; ui.dicho = ''; ui.va = null; }
+  function empezar(items, nombre, mia) { items.forEach(i => { if (i.kg) ui.kg[i.id] = i.kg; }); E.sesion = { id: nuevoId(), nombre: nombre || undefined, ...(mia ? { mia } : {}), items: items.map(i => ({ ...i })), i: 0, s: 0, fase: 'serie', fin: 0, desde: Date.now(), hist: [], inicio: Date.now(), hechas: items.map(() => ({ listas: 0, intentadas: 0 })) }; ui.pant = 'entrenando'; ui.dicho = ''; ui.va = null; }
   const cronometra = (s, fase, seg) => { s.fase = fase; s.largo = seg * 1000; s.fin = Date.now() + s.largo; ui.pip = 0; };
   /* Al acabar el descanso sigue solo: la serie por repeticiones queda lista y la de segundos arranca su cuenta. */
   function arranca() {
@@ -131,10 +144,10 @@
     // para subir de nivel sólo cuentan los ejercicios con sus repeticiones completas, no los que bajaste a mano
     const enteros = hechos.filter((x, k) => R.cuanto(s.items[k]) >= (R.POR[x.id].seg || R.POR[x.id].reps));
     const p = R.progresar(E.niveles, E.rachas, enteros), min = Math.max(1, Math.round((Date.now() - s.inicio) / 60000)), listas = hechos.reduce((a, x) => a + x.listas, 0), total = hechos.reduce((a, x) => a + x.series, 0);
-    E.niveles = p.niveles; E.rachas = p.rachas; E.historial.push({ id: s.id, dia: hoy(), min, listas, total, hechos }); if (E.historial.length > 1000) E.historial = E.historial.slice(-1000); E.memoria = R.recuerda(E.memoria, s.items); E.sesion = null;
+    E.niveles = p.niveles; E.rachas = p.rachas; E.historial.push({ id: s.id, dia: hoy(), min, listas, total, hechos, ...(s.mia ? { mia: s.mia } : {}) }); if (E.historial.length > 1000) E.historial = E.historial.slice(-1000); E.memoria = R.recuerda(E.memoria, s.items); E.sesion = null;
     ui.fin = { id: s.id, dia: hoy(), n: hechos.length, min, listas, total, subio: p.subio, habito: puente ? { estado: 'espera' } : null, fig: s.items[s.items.length - 1].id }; ui.pant = 'fin';
     if (!puente) E.avisos = [...E.avisos, { id: s.id, dia: hoy(), n: hechos.length, min, abierto: false }].slice(-20);
-    const antes = ui.aviso; nueva(); ui.aviso = antes; guarda(); suena(3);
+    const antes = ui.aviso; inicia(); ui.aviso = antes; guarda(); suena(3);
     if (puente) puente.postMessage({ tipo: 'terminada', dia: hoy(), id: s.id });
   }
   /* iPhone y iPad: un Atajo anota la rutina en la lista «Entrenamiento» de Recordatorios; la Mac la lee ahí. */
@@ -154,6 +167,9 @@
   const estado = (e, n) => e.nivel < n ? ['v', 'Logrado'] : e.nivel === n ? ['a', 'Vas aquí'] : e.nivel === n + 1 ? ['', 'Sigue'] : ['', 'Después'];
   const volver = '<button class="b" data-a="rutina">Volver a la rutina</button>';
   const trabaja = e => e.grupo + (e.mas.length ? ' · ayuda ' + R.lista(e.mas).toLowerCase() : ''), tiempo = e => 'unos ' + R.minutos([{ id: e.id, series: e.series }]) + ' min', cuantos = n => n + (n === 1 ? ' ejercicio' : ' ejercicios');
+  /* Con listas largas se dibujan de 60 en 60; al acercarse al final aparecen las siguientes. */
+  let LOTE = null; const lote = (l, f) => { LOTE = { l, f, n: Math.min(l.length, ui.ver) }; return l.slice(0, LOTE.n).map(f).join('') + (LOTE.n < l.length ? '<i class="sigue" id="sigue"></i>' : ''); };
+  function masCartas() { const n = document.getElementById('sigue'); if (!n || !LOTE || n.getBoundingClientRect().top > innerHeight + 500) return; const a = LOTE.n; LOTE.n = ui.ver = Math.min(LOTE.l.length, a + 60); n.insertAdjacentHTML('beforebegin', LOTE.l.slice(a, LOTE.n).map(LOTE.f).join('')); if (LOTE.n >= LOTE.l.length) n.remove(); }
   const carta = (e, uno, bot) => `<div class="tar"><button class="abre" data-a="info" data-v="${e.id}" aria-label="${X(e.nombre)}: ver cómo se hace">${fig(e.id)}<span class="nom">${e.nombre}</span><span class="fam">${uno}</span><span class="fam">${eqTxt(e)}</span><span class="fam">${R.meta(e)} · ${tiempo(e)}</span></button><div class="mini">${bot}</div></div>`;
   /* «Agregar a rutina»: pregunta una vez a cuál y la recuerda mientras sigues escogiendo. */
   const destDe = k => { const b = E.borrador, m = k && E.mias.find(x => x.id === k); if (k === 'hoy') return { k, nombre: 'Rutina de hoy', items: E.rutina }; if (b && (k === 'bor' || b.id === k)) return { k: 'bor', nombre: (b.nombre || 'Rutina nueva') + ' (sin guardar)', items: b.items }; return m ? { k, nombre: m.nombre, items: m.items } : null; };
@@ -164,7 +180,7 @@
     return `<div class="velo" data-a="cierraElige"><aside class="hoja" role="dialog" aria-label="Elegir rutina"><div class="hcab"><div><h2>¿A qué rutina${e ? ' lo agrego' : ' agrego'}?</h2><p class="sub">${e ? e.nombre + '. ' : ''}Los siguientes irán a la misma.</p></div><button class="b" data-a="cierraElige">Cerrar</button></div>${op('hoy', 'Rutina de hoy', cuantos(E.rutina.length))}${b ? op('bor', destDe('bor').nombre, cuantos(b.items.length)) : op('nueva', 'Rutina nueva', 'La armas ahora y le pones nombre al guardar')}${E.mias.filter(m => !b || b.id !== m.id).map(m => op(m.id, m.nombre, cuantos(m.items.length))).join('')}</aside></div>`;
   }
   function suma(id) {
-    let d = destDe(ui.dest); if (!d) { ui.elige = id; ui.info = null; return; } if (d.k === 'hoy' && !E.sesion && E.dia !== hoy()) { anota(); nueva(); d = destDe('hoy'); }
+    let d = destDe(ui.dest); if (!d) { ui.elige = id; ui.info = null; return; } if (d.k === 'hoy' && otroDia()) d = destDe('hoy');
     ui.dicho = ''; ui.info = null; if (d.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const i = { id, series: R.POR[id].series }; if (E.pesos[id] && d.k !== 'hoy') i.kg = E.pesos[id].kg; d.items.push(i); guarda();
   }
   function vNiveles() {
@@ -181,7 +197,7 @@
     return `<section class="pant"><header class="cab"><div><h1>${e.nombre}</h1><p class="sub">${f} · nivel ${e.nivel} de ${l.length} <span class="et ${et[0]}">${et[1]}</span></p></div><div class="bot"><button class="b" data-a="niv" data-v="0">Todos los niveles</button>${volver}</div></header>
       <div class="nivel"><div class="datos"><div class="escena"><span class="et a">Principal</span>${fig(e.id)}</div>${pares(e.id)}<dl class="ficha"><div><dt>Trabaja</dt><dd>${trabaja(e)}</dd></div><div><dt>Equipo</dt><dd>${eqTxt(e)}</dd></div><div><dt>Meta</dt><dd>${R.meta(e)} · ${tiempo(e)}</dd></div><div><dt>En este nivel</dt><dd>${cuantos(todos.length)}</dd></div></dl><div class="dosb"><button class="b p si" data-a="suma" data-v="${e.id}">Agregar a rutina</button>${innerWidth < 700 || (!MAC && innerHeight > innerWidth) ? `<button class="b" data-a="baja">Ver los ${todos.length} ejercicios</button>` : ''}</div><div><b class="t">Cómo se hace</b><ol>${e.pasos.map(x => `<li>${x}</li>`).join('')}</ol></div><p>${e.clave}</p><div class="nota"><span><b>Qué falta para llegar:</b> ${falta}</span></div>
       ${e.nivel === n ? '' : `<button class="b" data-a="entrenarNivel" data-v="${e.nivel}" data-seguro="¿Cambiar tu nivel de ${n} a ${e.nivel}? Toca otra vez">Entrenar en este nivel</button>`}</div>
-      <div class="grupo"><h2>Ejercicios de este nivel</h2>${mus.length > 1 ? `<div class="chips">${chip('nmus', '', !ui.nmus, 'Todos (' + todos.length + ')')}${mus.map(m => chip('nmus', m, ui.nmus === m, m + ' (' + cu(m) + ')')).join('')}</div>` : ''}${destUI()}<div class="res"><div class="bib">${ve.map(x => carta(x, x.nivel ? '<b class="prin">Principal</b> · ' + x.grupo : x.musculo === x.grupo ? x.musculo : x.musculo === 'Abdomen' || x.grupo.startsWith(x.musculo) ? x.grupo : x.musculo + ' · ' + x.grupo.toLowerCase(), botSuma(x))).join('')}</div></div></div></div>
+      <div class="grupo"><h2>Ejercicios de este nivel</h2>${mus.length > 1 ? `<div class="chips">${chip('nmus', '', !ui.nmus, 'Todos (' + todos.length + ')')}${mus.map(m => chip('nmus', m, ui.nmus === m, m + ' (' + cu(m) + ')')).join('')}</div>` : ''}${destUI()}<div class="res"><div class="bib">${lote(ve, x => carta(x, x.nivel ? '<b class="prin">Principal</b> · ' + x.grupo : x.musculo === x.grupo ? x.musculo : x.musculo === 'Abdomen' || x.grupo.startsWith(x.musculo) ? x.grupo : x.musculo + ' · ' + x.grupo.toLowerCase(), botSuma(x)))}</div></div></div></div>
       <footer class="flechas">${fl(-1, 'Nivel anterior')}<span class="vas">${vas(f)}</span>${fl(1, 'Nivel siguiente')}</footer></section>`;
   }
 
@@ -191,7 +207,7 @@
     return `<section class="pant"><header class="cab"><div><h1>Mis rutinas</h1><p class="sub">${E.mias.length ? E.mias.length + (E.mias.length === 1 ? ' guardada' : ' guardadas') + ' en este aparato' : 'Arma una a tu gusto o guarda una automática.'}</p></div><div class="bot"><button class="b" data-a="biblioteca">Ver ejercicios</button><button class="b" data-a="traer">Traer rutina</button><button class="b p si" data-a="nuevaR">Nueva rutina</button>${volver}</div></header>
       ${ui.traer !== null ? traerUI() : ''}${dichoUI()}
       ${E.borrador ? `<div class="nota"><span><b>Tienes una rutina sin guardar.</b> ${X(E.borrador.nombre || 'Sin nombre')} · ${E.borrador.items.length} ${E.borrador.items.length === 1 ? 'ejercicio' : 'ejercicios'}</span><button class="b p" data-a="seguirR">Seguir</button><button class="b" data-a="tirarR" data-seguro="¿Descartar cambios? Toca otra vez">Descartar</button></div>` : ''}
-      <div class="lista">${E.mias.map(m => `<article class="mia"><div class="mfigs">${m.items.slice(0, 4).map(i => fig(i.id, 'ini')).join('')}</div><div class="mtxt"><h2>${X(m.nombre)}</h2><p class="sub">${X(zonasDe(m.items))}</p><p class="sub">${resumen(m.items)}</p></div><div class="macc"><button class="b p si" data-a="empezarR" data-v="${m.id}" data-seguro="Se pierde la anterior: toca otra vez" ${m.items.length ? '' : 'disabled'}>Empezar</button><button class="b" data-a="editarR" data-v="${m.id}">Editar</button><button class="b" data-a="duplicarR" data-v="${m.id}">Duplicar</button><button class="b" data-a="enviarR" data-v="${m.id}">Copiar para otro aparato</button><button class="b" data-a="borrarR" data-v="${m.id}" data-seguro="¿Borrar? Toca otra vez">Borrar</button></div></article>`).join('') || `<div class="vacio"><p>Aún no tienes rutinas propias.</p><button class="b p si" data-a="nuevaR">Crear la primera</button></div>`}</div></section>`;
+      <div class="lista">${E.mias.map(m => `<article class="mia"><div class="mfigs">${m.items.slice(0, 4).map(i => fig(i.id, 'ini')).join('')}</div><div class="mtxt"><h2>${X(m.nombre)}</h2><p class="sub">${X(zonasDe(m.items))}</p><p class="sub">${resumen(m.items)}</p>${diasUI(m.dias, m.id)}</div><div class="macc"><button class="b p si" data-a="empezarR" data-v="${m.id}" data-seguro="Se pierde la anterior: toca otra vez" ${m.items.length ? '' : 'disabled'}>Empezar</button><button class="b" data-a="editarR" data-v="${m.id}">Editar</button><button class="b" data-a="duplicarR" data-v="${m.id}">Duplicar</button><button class="b" data-a="enviarR" data-v="${m.id}">Copiar para otro aparato</button><button class="b" data-a="borrarR" data-v="${m.id}" data-seguro="¿Borrar? Toca otra vez">Borrar</button></div></article>`).join('') || `<div class="vacio"><p>Aún no tienes rutinas propias.</p><button class="b p si" data-a="nuevaR">Crear la primera</button></div>`}</div></section>`;
   }
   function traerUI() {
     const t = ui.traer, d = t.r, igual = d && E.mias.find(m => m.nombre === d.nombre);
@@ -202,26 +218,26 @@
   const ancho = () => innerWidth >= 1000;
   function vEditor() {
     const b = E.borrador;
-    return `<section class="pant"><header class="cab"><div class="nomR"><label for="nomB">Nombre de la rutina</label><input id="nomB" maxlength="60" value="${X(b.nombre)}" placeholder="Por ejemplo: Pecho del lunes" autocomplete="off" enterkeyhint="done"></div><div class="bot"><button class="b" data-a="mias">Salir</button><button class="b p si" data-a="guardarR" ${b.items.length ? '' : 'disabled'}>Guardar rutina</button>${volver}</div></header>
+    return `<section class="pant"><header class="cab"><div class="nomR"><label for="nomB">Nombre de la rutina</label><input id="nomB" maxlength="60" value="${X(b.nombre)}" placeholder="Por ejemplo: Pecho del lunes" autocomplete="off" enterkeyhint="done"><div class="cuando"><span>Días</span>${diasUI(b.dias, '')}</div></div><div class="bot"><button class="b" data-a="mias">Salir</button><button class="b p si" data-a="guardarR" ${b.items.length ? '' : 'disabled'}>Guardar rutina</button>${volver}</div></header>
       ${dichoUI()}<div class="taller ${ancho() ? '' : 'uno'}"><div class="lista" id="orden"><p class="sub">${b.items.length ? resumen(b.items) : 'Todavía no hay ejercicios.'}</p>${b.items.map((i, k) => { const e = R.POR[i.id]; return `<article class="ren"><div class="rcab"><button class="rfig" data-a="info" data-v="${e.id}" aria-label="Ver ${X(e.nombre)}">${fig(e.id, 'ini')}</button><span><span class="nom">${k + 1}. ${e.nombre}</span><span class="fam">${sub(e)}</span></span><div class="rbot"><button data-a="mueve" data-k="${k}" data-v="-1" ${k ? '' : 'disabled'} aria-label="Subir">↑</button><button data-a="mueve" data-k="${k}" data-v="1" ${k < b.items.length - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button><button data-a="quitaI" data-k="${k}">Quitar</button></div></div>
         <div class="campos">${campo(k, 'series', 'Series', i.series)}${campo(k, e.seg ? 'seg' : 'reps', e.seg ? 'Segundos' : 'Repeticiones', R.cuanto(i), e.lado ? 'por lado' : '')}${e.peso ? campo(k, 'kg', 'Peso (kg)', i.kg || 0) : ''}${campo(k, 'descanso', 'Descanso (s)', R.descanso(i))}</div></article>`; }).join('')}
         ${ancho() ? '' : '<button class="b p si" data-a="agregar">Agregar ejercicios</button>'}</div>${ancho() ? `<div class="lateral">${bibUI(true)}</div>` : ''}</div></section>`;
   }
 
   /* ---------- Biblioteca ---------- */
-  const filtra = () => { const b = ui.bib, q = R.limpia(b.q).split(' ').filter(Boolean); return R.CAT.filter(e => (agregando() ? (!b.mus || e.musculo === b.mus) : (!b.zona || e.zona === b.zona) && (!b.nivel || e.dif === b.nivel)) && (!b.equipo || (b.equipo === 'nogusta' ? E.memoria.vetados.includes(e.id) : b.equipo === 'mio' ? R.puede(e, E.pide.equipo) : b.equipo === 'nada' ? !e.equipo.length : e.equipo.includes(b.equipo))) && (!q.length || (t => q.every(p => t.includes(' ' + p) || (p.length > 3 && t.includes(p))))(' ' + R.limpia([e.nombre, e.zona, e.grupo, R.NIVELES[e.dif], eqTxt(e)].join(' '))))); };
+  const filtra = () => { const b = ui.bib, q = R.limpia(b.q).split(' ').filter(Boolean); return R.CAT.filter(e => (agregando() ? (!b.mus || e.musculo === b.mus) : (!b.zona || e.zona === b.zona) && (!b.nivel || e.dif === b.nivel)) && (!b.tipos.length || b.tipos.includes(e.tipo)) && (!b.equipo || (b.equipo === 'nogusta' ? E.memoria.vetados.includes(e.id) : b.equipo === 'mio' ? R.puede(e, E.pide.equipo) : b.equipo === 'nada' ? !e.equipo.length : e.equipo.includes(b.equipo))) && (!q.length || (t => q.every(p => t.includes(' ' + p) || (p.length > 3 && t.includes(p))))(' ' + R.limpia([e.nombre, e.zona, e.musculo, e.grupo, R.NIVELES[e.dif], e.tipo, eqTxt(e)].join(' '))))); };
   const eleg = (k, v, ops, t) => `<select id="f-${k}" data-f="${k}" aria-label="${t}">${ops.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   function resHTML(agrega) {
     const b = ui.bib, busca = !!R.limpia(b.q), base = filtra(), en = E.borrador ? E.borrador.items.map(i => i.id) : []; let l = base, pasos = '';
-    if (agrega && !b.mus && !busca) return `<p class="paso"><b>1. Elige el músculo</b> · ${cuantos(base.length)}</p><div class="muss">${Object.keys(R.MUSCULOS).map(m => { const x = base.filter(e => e.musculo === m), z = R.CAT.find(e => e.musculo === m).zona; return `<button class="mus" data-a="mus" data-v="${m}" ${x.length ? '' : 'disabled'}>${fig((x.find(e => e.dif === 1) || x[0] || R.CAT.find(e => e.musculo === m)).id, 'fin')}<span><b>${m}</b><span>${cuantos(x.length)}</span>${z === m ? '' : `<span>${z}</span>`}</span></button>`; }).join('')}</div>`;
+    if (agrega && !b.mus && !busca) return `<p class="paso"><b>1. Elige el músculo</b> · ${cuantos(base.length)}</p><div class="muss">${Object.keys(R.MUSCULOS).filter(m => R.CAT.some(e => e.musculo === m)).map(m => { const x = base.filter(e => e.musculo === m), z = R.CAT.find(e => e.musculo === m).zona; return `<button class="mus" data-a="mus" data-v="${m}" ${x.length ? '' : 'disabled'}>${fig((x.find(e => e.dif === 1) || x[0] || R.CAT.find(e => e.musculo === m)).id, 'fin')}<span><b>${m}</b><span>${cuantos(x.length)}</span>${z === m ? '' : `<span>${z}</span>`}</span></button>`; }).join('')}</div>`;
     if (agrega && b.mus) { // con texto se busca en todos los niveles del músculo
-      const f = R.MUSCULOS[b.mus]; if (b.esc && !busca) l = base.filter(e => e.escalon === b.esc);
-      pasos = `<div class="paso"><button class="b" data-a="mus" data-v="">‹ Músculos</button><b>${b.mus}</b></div>${busca ? '' : `<p class="paso"><b>2. Elige el nivel</b> · vas en el ${E.niveles[f]}</p><div class="chips">${R.familia(f).map(x => chip('esc', x.nivel, b.esc === x.nivel, `Nivel ${x.nivel}${x.nivel === E.niveles[f] ? ' · vas aquí' : ''} (${base.filter(e => e.escalon === x.nivel).length})`)).join('')}${chip('esc', 0, !b.esc, 'Todos (' + base.length + ')')}</div>`}`;
+      const f = R.MUSCULOS[b.mus], pasosN = f ? R.familia(f).map(x => [x.nivel, `Nivel ${x.nivel}${x.nivel === E.niveles[f] ? ' · vas aquí' : ''}`]) : [1, 2, 3].map(n => [n, R.NIVELES[n]]); if (b.esc && !busca) l = base.filter(e => e.escalon === b.esc);
+      pasos = `<div class="paso"><button class="b" data-a="mus" data-v="">‹ Músculos</button><b>${b.mus}</b></div>${busca ? '' : `<p class="paso"><b>2. Elige el nivel</b>${f ? ` · vas en el ${E.niveles[f]}` : ''}</p><div class="chips">${pasosN.map(([n, t]) => chip('esc', n, b.esc === n, `${t} (${base.filter(e => e.escalon === n).length})`)).join('')}${chip('esc', 0, !b.esc, 'Todos (' + base.length + ')')}</div>`}`;
     }
-    return `${pasos}<p class="sub">${cuantos(l.length)}</p><div class="bib">${l.map(e => { const no = E.memoria.vetados.includes(e.id); return carta(e, agrega ? e.musculo + ' · nivel ' + e.escalon : e.zona + ' · ' + R.NIVELES[e.dif], `${agrega ? `<button data-a="mete" data-v="${e.id}" class="${en.includes(e.id) ? 'ya' : ''}">${en.includes(e.id) ? '✓ Agregado · otra vez' : 'Agregar'}</button>` : `<button data-a="gusto" data-v="${e.id}" class="${no ? 'ya' : ''}">${no ? 'Volver a activar' : 'No me gusta'}</button>`}`); }).join('') || `<p class="vacio">Nada con esos filtros. Prueba con otro nivel, equipo o ${agrega ? 'músculo' : 'zona'}.</p>`}</div>`;
+    return `${pasos}<p class="sub">${cuantos(l.length)}</p><div class="bib">${lote(l, e => { const no = E.memoria.vetados.includes(e.id); return carta(e, (agrega ? e.musculo + ' · ' + (e.fam ? 'nivel ' + e.escalon : R.NIVELES[e.dif].toLowerCase()) : e.musculo + ' · ' + R.NIVELES[e.dif]) + ' · ' + e.tipo.toLowerCase(), `${agrega ? `<button data-a="mete" data-v="${e.id}" class="${en.includes(e.id) ? 'ya' : ''}">${en.includes(e.id) ? '✓ Agregado · otra vez' : 'Agregar'}</button>` : `<button data-a="gusto" data-v="${e.id}" class="${no ? 'ya' : ''}">${no ? 'Volver a activar' : 'No me gusta'}</button>`}`); }) || `<p class="vacio">Nada con esos filtros. Prueba con otro nivel, equipo o ${agrega ? 'músculo' : 'zona'}.</p>`}</div>`;
   }
   function bibUI(agrega) {
-    const b = ui.bib; return `<div class="filtros"><input id="busca" type="search" value="${X(b.q)}" placeholder="Buscar: press, remo, glúteo…" aria-label="Buscar ejercicio" autocomplete="off" enterkeyhint="search">${agrega ? '' : eleg('zona', b.zona, [['', 'Todas las zonas (' + R.CAT.length + ')'], ...R.ZONAS.slice(1).map(z => [z, z + ' (' + R.CAT.filter(e => e.zona === z).length + ')'])], 'Zona')}${eleg('equipo', b.equipo, [['', 'Todo el equipo'], ['mio', 'El que tengo'], ['nada', 'Sin equipo'], ...R.EQ.map(q => [q, R.EQUIPO[q]]), ['nogusta', 'No me gusta']], 'Equipo')}${agrega ? '' : eleg('nivel', b.nivel, [[0, 'Todos los niveles'], [1, R.NIVELES[1]], [2, R.NIVELES[2]], [3, R.NIVELES[3]]], 'Nivel')}</div><div class="res" id="res">${resHTML(agrega)}</div>`;
+    const b = ui.bib; return `<div class="filtros"><input id="busca" type="search" value="${X(b.q)}" placeholder="Buscar: press, remo, glúteo…" aria-label="Buscar ejercicio" autocomplete="off" enterkeyhint="search">${agrega ? '' : eleg('zona', b.zona, [['', 'Todas las zonas (' + R.CAT.length + ')'], ...R.ZONAS.slice(1).map(z => [z, z + ' (' + R.CAT.filter(e => e.zona === z).length + ')'])], 'Zona')}${eleg('equipo', b.equipo, [['', 'Todo el equipo'], ['mio', 'El que tengo'], ['nada', 'Sin equipo'], ...R.EQ.map(q => [q, R.EQUIPO[q]]), ['nogusta', 'No me gusta']], 'Equipo')}<div class="chips tipos" role="group" aria-label="Tipo de ejercicio">${chip('tipo', '', !b.tipos.length, 'Todos')}${R.TIPOS.map(t => chip('tipo', t, b.tipos.includes(t))).join('')}</div>${agrega ? '' : eleg('nivel', b.nivel, [[0, 'Todos los niveles'], [1, R.NIVELES[1]], [2, R.NIVELES[2]], [3, R.NIVELES[3]]], 'Nivel')}</div><div class="res" id="res">${resHTML(agrega)}</div>`;
   }
   const agregando = () => ui.pant === 'editor' || (ui.pant === 'biblioteca' && ui.agrega);
   const vBiblioteca = () => `<section class="pant"><header class="cab"><div><h1>${ui.agrega ? 'Agregar ejercicios' : 'Ejercicios'}</h1><p class="sub">${ui.agrega ? `Llevas ${E.borrador.items.length} en «${X(E.borrador.nombre || 'Mi rutina')}»` : 'Toca uno para ver cómo se hace.'}</p></div><div class="bot">${ui.agrega ? '<button class="b p si" data-a="listoB">Listo</button>' : '<button class="b" data-a="mias">Mis rutinas</button>'}${volver}</div></header>${bibUI(ui.agrega)}</section>`;
@@ -261,8 +277,8 @@
   function veta(id, no) { const v = E.memoria.vetados.filter(x => x !== id); E.memoria = { ...E.memoria, vetados: no ? [...v, id] : v }; }
   function cambia(k) { const i = E.rutina[k], n = R.otro(E.rutina, k, E.pide, E.niveles, E.memoria); ui.aviso = ''; ui.dicho = ''; if (!n) return null; const t = Math.max(0, ...Object.values(E.memoria.usos)) + 1; E.memoria = { ...E.memoria, usos: { ...E.memoria.usos, [i.id]: t } }; E.rutina = E.rutina.map((x, j) => j === k ? { id: n.id, series: i.series } : x); return n; }
   const ACC = {
-    niveles() { ui.pant = 'niveles'; ui.niv = 0; ui.dicho = ''; }, rutina() { ui.pant = 'rutina'; ui.det = false; ui.dicho = ''; ui.traer = null; if (!E.sesion && E.dia !== hoy()) { anota(); nueva(); guarda(); } },
-    empezar() { if (!E.rutina.length) return; if (E.sesion && !confirma('empezar')) return; empezar(E.rutina); guarda(); despierta(); },
+    niveles() { ui.pant = 'niveles'; ui.niv = 0; ui.dicho = ''; }, rutina() { ui.pant = 'rutina'; ui.det = false; ui.dicho = ''; ui.traer = null; if (otroDia()) guarda(); }, ponHoy(v) { const m = mia(v); if (!m) return; ponMia(m); ui.dicho = ''; ui.dice = ''; ui.texto = ''; ui.no = false; guarda(); },
+    empezar() { if (!E.rutina.length) return; if (E.sesion && !confirma('empezar')) return; empezar(E.rutina, E.hecha && E.hecha.nombre, E.hecha && E.hecha.mia); guarda(); despierta(); },
     continuar() { ui.pant = 'entrenando'; if (E.sesion.fase === 'descanso' && E.sesion.fin < Date.now()) E.sesion.fase = 'serie'; E.sesion.desde = Date.now(); ui.va = null; despierta(); }, descartar() { if (!confirma('descartar')) return; E.sesion = null; guarda(); },
     salir() { if (E.sesion.fase === 'tiempo') E.sesion.fase = 'serie'; ui.pant = 'rutina'; ui.dicho = ''; guarda(); duerme(); },
     opciones() { ui.opciones = !ui.opciones; }, ver(v) { ui.sel = +v; ui.det = true; }, cerrar() { ui.det = false; },
@@ -275,15 +291,16 @@
     guardar() { ui.guardar = E.hecha && E.hecha.nombre || cabeza(); }, noGuardar() { ui.guardar = null; },
     mias() { ui.pant = 'mias'; ui.dicho = ''; ui.traer = null; ui.info = null; }, biblioteca() { ui.pant = 'biblioteca'; ui.agrega = false; ui.dicho = ''; ui.bib = bib0(); },
     nuevaR() { if (!E.borrador || E.borrador.items.length === 0) E.borrador = { id: null, nombre: '', items: [] }; else if (!confirma('nuevaR')) { ui.dicho = 'Tienes una rutina sin guardar. Toca otra vez «Nueva rutina» para descartarla, o «Seguir» para terminarla.'; return; } else E.borrador = { id: null, nombre: '', items: [] }; ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
-    seguirR() { ui.pant = 'editor'; }, tirarR() { if (!confirma('tirarR')) return; E.borrador = null; guarda(); },
-    editarR(v) { const m = mia(v); if (E.borrador && E.borrador.id !== v && E.borrador.items.length) { ui.dicho = 'Primero guarda o descarta la rutina que dejaste a medias.'; return; } if (!E.borrador || E.borrador.id !== v) E.borrador = { id: m.id, nombre: m.nombre, items: copiaDe(m.items) }; ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
-    guardarR() { const b = E.borrador; if (!b.items.length) return; const n = b.nombre.trim() || 'Rutina de ' + zonasDe(b.items).toLowerCase(), m = b.id && mia(b.id); if (m) { m.items = b.items; m.nombre = n === m.nombre ? n : libre(n); m.editada = hoy(); } else E.mias.push({ id: nuevoId(), nombre: libre(n), items: b.items, creada: hoy() }); if (ui.dest === 'bor') ui.dest = (m || E.mias[E.mias.length - 1]).id; E.borrador = null; ui.pant = 'mias'; ui.dicho = 'Rutina guardada.'; guarda(); },
-    duplicarR(v) { const m = mia(v); E.mias.splice(E.mias.indexOf(m) + 1, 0, { ...copiaDe(m), id: nuevoId(), nombre: libre(m.nombre), creada: hoy() }); ui.dicho = 'Rutina duplicada.'; guarda(); },
-    borrarR(v) { if (!confirma('borrarR', v)) return; const m = mia(v); E.mias = E.mias.filter(x => x !== m); if (E.borrador && E.borrador.id === v) E.borrador = null; ui.dicho = `«${m.nombre}» se borró.`; guarda(); },
-    empezarR(v) { const m = mia(v); if (!m || !m.items.length) return; if (E.sesion && !confirma('empezarR', v)) return; empezar(m.items, m.nombre); guarda(); despierta(); },
+    seguirR() { ui.pant = 'editor'; ui.dicho = ''; ui.bib = bib0(); }, tirarR() { if (!confirma('tirarR')) return; E.borrador = null; ui.dicho = ''; guarda(); },
+    dia(v, b) { const r = b.dataset.id ? mia(b.dataset.id) : E.borrador, d = +v; if (!r) return; const a = r.dias || [], pone = !a.includes(d); conDias(r, pone ? [...a, d] : a.filter(x => x !== d)); if (b.dataset.id) { ui.dicho = ''; if (d === diaSem()) refrescaHoy(pone ? r.id : ''); } guarda(); },
+    editarR(v) { const m = mia(v); if (E.borrador && E.borrador.id !== v && E.borrador.items.length) { ui.dicho = 'Primero guarda o descarta la rutina que dejaste a medias.'; return; } if (!E.borrador || E.borrador.id !== v) E.borrador = conDias({ id: m.id, nombre: m.nombre, items: copiaDe(m.items) }, m.dias); ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
+    guardarR() { const b = E.borrador; if (!b.items.length) return; const n = b.nombre.trim() || 'Rutina de ' + zonasDe(b.items).toLowerCase(), m = b.id && mia(b.id), tocaba = !!m && tocan().includes(m); if (m) { m.items = b.items; m.nombre = n === m.nombre ? n : libre(n); m.editada = hoy(); conDias(m, b.dias); } else E.mias.push(conDias({ id: nuevoId(), nombre: libre(n), items: b.items, creada: hoy() }, b.dias)); const g = m || E.mias[E.mias.length - 1]; if (ui.dest === 'bor') ui.dest = g.id; E.borrador = null; refrescaHoy(tocaba ? '' : g.id); ui.pant = 'mias'; ui.dicho = 'Rutina guardada.'; guarda(); },
+    duplicarR(v) { const m = mia(v); E.mias.splice(E.mias.indexOf(m) + 1, 0, conDias({ ...copiaDe(m), id: nuevoId(), nombre: libre(m.nombre), creada: hoy() }, [])); ui.dicho = 'Rutina duplicada.'; guarda(); },
+    borrarR(v) { if (!confirma('borrarR', v)) return; const m = mia(v); E.mias = E.mias.filter(x => x !== m); if (E.borrador && E.borrador.id === v) E.borrador = null; refrescaHoy(); ui.dicho = `«${m.nombre}» se borró.`; guarda(); },
+    empezarR(v) { const m = mia(v); if (!m || !m.items.length) return; if (E.sesion && !confirma('empezarR', v)) return; empezar(m.items, m.nombre, m.id); guarda(); despierta(); },
     enviarR(v) { copia(R.empaca(mia(v))); }, traer() { ui.traer = { t: '', r: null, mal: '' }; ui.dicho = ''; }, noTraer() { ui.traer = null; },
     pegar() { navigator.clipboard.readText().then(t => { if (ui.traer) { leeTraida(t); if (!t.trim()) ui.traer.mal = 'No hay nada copiado.'; pinta(); } }, () => { if (ui.traer) { ui.traer.mal = 'Mantén presionado el recuadro y toca Pegar.'; pinta(); } }); },
-    traerOk(v) { const d = ui.traer.r, m = v && E.mias.find(x => x.nombre === d.nombre); if (m) { m.items = d.items; m.editada = hoy(); } else E.mias.push({ id: nuevoId(), nombre: libre(d.nombre), items: d.items, creada: hoy() }); ui.traer = null; ui.dicho = `«${d.nombre}» quedó en Mis rutinas.`; guarda(); },
+    traerOk(v) { const d = ui.traer.r, m = v && E.mias.find(x => x.nombre === d.nombre); const tocaba = !!m && tocan().includes(m); if (m) { m.items = d.items; m.editada = hoy(); if (d.dias.length) m.dias = d.dias; } else E.mias.push(conDias({ id: nuevoId(), nombre: libre(d.nombre), items: d.items, creada: hoy() }, d.dias)); const g = m || E.mias[E.mias.length - 1]; refrescaHoy(tocaba ? '' : g.id); ui.traer = null; ui.dicho = `«${d.nombre}» quedó en Mis rutinas.`; guarda(); },
     agregar() { ui.agrega = true; ui.pant = 'biblioteca'; }, listoB() { ui.pant = 'editor'; }, info(v) { ui.info = v; }, cierraInfo() { ui.info = null; },
     mete(v) { if (E.borrador.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const e = R.POR[v], i = { id: v, series: e.series }; if (E.pesos[v]) i.kg = E.pesos[v].kg; E.borrador.items.push(i); ui.info = null; guarda(); },
     gusto(v) { veta(v, !E.memoria.vetados.includes(v)); guarda(); }, quitaI(_, b) { E.borrador.items.splice(+b.dataset.k, 1); guarda(); },
@@ -291,30 +308,32 @@
     ed(v, b) { const c = b.dataset.c, k = +b.dataset.k, i = E.borrador.items[k], e = R.POR[i.id], a = c === 'series' ? i.series : c === 'kg' ? i.kg || 0 : c === 'descanso' ? R.descanso(i) : R.cuanto(i), p = c === 'kg' && !e.equipo.includes('mancuernas') ? 2.5 : TOPE[c][2]; pone(k, c, a + v * p); },
     cambiar(v) { const it = E.rutina[ui.sel], e = R.POR[it.id], b = R.familia(e.familia)[e.nivel - 1 + +v]; if (!b) return; ponNivel(e.familia, b.nivel); const j = E.rutina.findIndex(x => x.id === b.id); if (j >= 0) ui.sel = j; else E.rutina[ui.sel] = { id: b.id, series: it.series }; guarda(); },
     kg(v, b) { const id = b.dataset.id; ui.kg[id] = Math.max(0, Math.min(500, Math.round((kgDe(id) + +v) * 2) / 2)); },
-    suma, baja() { setTimeout(() => { const g = app.querySelector('.grupo'); if (g) g.scrollIntoView({ block: 'start' }); }, 0); }, cambiaDest() { ui.elige = ''; }, cierraElige() { ui.elige = null; }, nmus(v) { ui.nmus = v; }, anterior,
+    suma, baja() { setTimeout(() => { const g = app.querySelector('.grupo'); if (g) g.scrollIntoView({ block: 'start' }); }, 0); }, cambiaDest() { ui.elige = ''; }, cierraElige() { ui.elige = null; }, nmus(v) { ui.nmus = v; ui.ver = 60; }, anterior,
     ponDest(v) { if (v === 'nueva') { if (!E.borrador) E.borrador = { id: null, nombre: '', items: [] }; v = 'bor'; } ui.dest = v; const id = ui.elige; ui.elige = null; if (id) suma(id); else guarda(); },
     verDest() { const d = destDe(ui.dest); if (!d) return; if (d.k === 'hoy') ACC.rutina(); else if (d.k === 'bor') { ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; } else { ACC.mias(); ACC.editarR(d.k); } },
-    mus(v) { ui.bib.mus = v; ui.bib.esc = v ? E.niveles[R.MUSCULOS[v]] : 0; ui.bib.arriba = 1; }, esc(v) { ui.bib.esc = +v; ui.bib.arriba = 1; },
-    fam(v) { ui.fam = v; ui.niv = 0; ui.nmus = ''; }, niv(v) { ui.niv = +v || 0; ui.dicho = ''; }, entrenarNivel(v) { if (!confirma('entrenarNivel', v)) return; ponNivel(ui.fam, +v); if (!E.sesion) nueva(); guarda(); },
+    mus(v) { ui.bib.mus = v; ui.bib.esc = !v ? 0 : R.MUSCULOS[v] ? E.niveles[R.MUSCULOS[v]] : E.pide.nivel; ui.bib.arriba = 1; }, esc(v) { ui.bib.esc = +v; ui.bib.arriba = 1; },
+    tipo(v) { const t = ui.bib.tipos; ui.bib.tipos = !v ? [] : R.TIPOS.filter(x => x === v ? !t.includes(x) : t.includes(x)); if (ui.bib.tipos.length === R.TIPOS.length) ui.bib.tipos = []; ui.bib.arriba = 1; },
+    fam(v) { ui.fam = v; ui.niv = 0; ui.nmus = ''; }, niv(v) { ui.niv = +v || 0; ui.dicho = ''; }, entrenarNivel(v) { if (!confirma('entrenarNivel', v)) return; ponNivel(ui.fam, +v); if (!E.sesion && !(E.hecha && E.hecha.mia)) nueva(); guarda(); },
     cuenta() { cronometra(E.sesion, 'tiempo', R.cuanto(E.sesion.items[E.sesion.i])); ui.va = null; guarda(); }, lista() { serie(true); }, incompleta() { serie(false); },
     mas15() { E.sesion.fin = Math.max(Date.now(), E.sesion.fin) + 15000; E.sesion.largo = Math.max(E.sesion.largo || 0, E.sesion.fin - Date.now()); ui.pip = 0; guarda(); }, seguir() { arranca(); },
     crear() { ui.fin.habito = { estado: 'espera' }; puente.postMessage({ tipo: 'crear', dia: ui.fin.dia, id: ui.fin.id }); }, nocrear() { ui.fin.habito = { estado: 'no' }; },
     avisar() { const a = E.avisos.find(x => x.id === ui.fin.id); if (a) { a.abierto = true; guarda(); } }
   };
   /* Confirmación con segundo toque, sin ventanas del sistema. */
-  let seguro = null; function confirma(k, v) { v = v || ''; if (seguro && seguro.k === k && seguro.v === v && Date.now() - seguro.t < 5000) { seguro = null; return true; } seguro = { k, v, t: Date.now() }; setTimeout(() => { if (seguro && Date.now() - seguro.t >= 5000) { seguro = null; pinta(); } }, 5050); return false; }
+  let seguro = null; function confirma(k, v) { v = v || ''; if (seguro && seguro.k === k && seguro.v === v && Date.now() - seguro.t < 5000) { seguro = null; return true; } seguro = { k, v, t: Date.now() }; setTimeout(() => { if (seguro && Date.now() - seguro.t >= 5000) { if (seguro.k === 'nuevaR') ui.dicho = ''; seguro = null; pinta(); } }, 5050); return false; }
 
   const RUEDAS = ['.tarjetas', '.nivs', '.det', '.cuerpo', '.lista', '.res', '.hoja', '.datos', '.nivel', '.taller', '.op'];
   function pinta() {
     const f = document.activeElement, foco = f && f.id && 'selectionStart' in f ? [f.id, f.selectionStart, f.selectionEnd] : null, top = RUEDAS.map(q => { const n = app.querySelector(q); return [q, n ? n.scrollTop : 0]; }), antes = app.dataset.p;
     if (ui.pant === 'entrenando' && !E.sesion) ui.pant = 'rutina'; if (ui.pant === 'editor' && !E.borrador) ui.pant = 'mias'; if (ui.pant === 'biblioteca' && ui.agrega && !E.borrador) ui.agrega = false; if (ui.pant === 'biblioteca' && ui.agrega && ancho()) ui.pant = 'editor';
-    app.innerHTML = { rutina: vRutina, entrenando: vEntrenando, niveles: vNiveles, fin: vFin, mias: vMias, editor: vEditor, biblioteca: vBiblioteca }[ui.pant]() + infoUI() + eligeUI(); const p = ui.pant + (ui.pant === 'niveles' ? ui.niv : ''); app.dataset.p = p;
+    if (ui.pant === 'mias' || ui.pant === 'rutina') sueltaB(); const p = ui.pant + (ui.pant === 'niveles' ? ui.fam + ui.niv : ''); if (antes !== p || ui.bib.arriba) ui.ver = 60;
+    app.innerHTML = { rutina: vRutina, entrenando: vEntrenando, niveles: vNiveles, fin: vFin, mias: vMias, editor: vEditor, biblioteca: vBiblioteca }[ui.pant]() + infoUI() + eligeUI(); app.dataset.p = p;
     if (antes === p) top.forEach(([q, y]) => { const n = app.querySelector(q); if (n) n.scrollTop = y; }); if (ui.bib.arriba) { ui.bib.arriba = 0; const n = document.getElementById('res'); if (n) n.scrollTop = 0; }
     if (foco && antes === p) { const t = document.getElementById(foco[0]); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(foco[1], foco[2]); } catch (_) { /* no es de texto */ } } }
     if (seguro && Date.now() - seguro.t < 5000) app.querySelectorAll(`[data-a="${seguro.k}"]`).forEach(n => { if ((n.dataset.v || '') === seguro.v) n.textContent = n.dataset.seguro || (seguro.k === 'nuevaR' ? '¿Descartar la otra? Toca otra vez' : 'Se pierde la anterior: toca otra vez'); });
     dibuja(performance.now());
   }
-  const refresca = () => { const n = document.getElementById('res'); if (n) { n.innerHTML = resHTML(agregando()); n.scrollTop = 0; dibuja(performance.now()); } };
+  const refresca = () => { const n = document.getElementById('res'); if (n) { ui.ver = 60; n.innerHTML = resHTML(agregando()); n.scrollTop = 0; dibuja(performance.now()); } };
   app.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b || b.tagName === 'FORM' || b.disabled || (b.classList.contains('velo') && ev.target !== b)) return; prepara(); if (b.tagName !== 'A') ev.preventDefault(); const f = ACC[b.dataset.a]; if (f) { f(b.dataset.v, b); pinta(); } });
   app.addEventListener('submit', ev => { ev.preventDefault(); clearTimeout(espera); if (ev.target.dataset.a === 'guardarF') { const n = document.getElementById('nombreR').value.trim() || cabeza(); E.mias.push({ id: nuevoId(), nombre: libre(n.slice(0, 60)), items: copiaDe(E.rutina), creada: hoy() }); ui.guardar = null; ui.dicho = `«${E.mias[E.mias.length - 1].nombre}» quedó en Mis rutinas.`; guarda(); pinta(); return; } armaTexto(); const t = document.getElementById('texto'); if (t && !MAC) t.blur(); pinta(); });
   app.addEventListener('input', ev => { const t = ev.target; if (t.id === 'texto') { ui.texto = t.value; enVivo(); } if (t.id === 'nombreR') ui.guardar = t.value; if (t.id === 'nomB') { E.borrador.nombre = t.value; guarda(); } if (t.id === 'busca') { ui.bib.q = t.value; refresca(); } if (t.id === 'pega') { leeTraida(t.value); if (ui.traer.r) pinta(); }
@@ -336,15 +355,26 @@
     if (s.fase === 'tiempo') serie(true); else if (q < -5000) { s.fase = 'serie'; s.desde = Date.now(); guarda(); } else arranca(); // si el aparato estuvo dormido no arranca una cuenta a solas
     pinta(); if (!E.sesion) duerme();
   }, 200);
-  function dibuja(ms) { app.querySelectorAll('canvas').forEach(c => { const m = c.dataset.modo, id = c.dataset.fig; if (m === 'mov') { const f = F.fase(id, ms); F.pinta(c, id, f.t, f.a); } else F.pinta(c, id, m === 'fin' ? 1 : 0); }); }
-  let ult = 0; const cuadro = ms => { if (ms - ult > 30) { ult = ms; const v = innerHeight; app.querySelectorAll('canvas[data-modo=mov]').forEach(c => { const r = c.getBoundingClientRect(); if (r.width && r.bottom > 0 && r.top < v) { const f = F.fase(c.dataset.fig, ms); F.pinta(c, c.dataset.fig, f.t, f.a); } }); } requestAnimationFrame(cuadro); };
+  /* Sólo se pintan las figuras a la vista o por llegar; las que quedan lejos sueltan su memoria (el iPhone la tiene contada). */
+  function dibuja(ms, vivo) {
+    masCartas(); const v = innerHeight, l = [...app.querySelectorAll('canvas')].map(c => [c, c.getBoundingClientRect()]);
+    for (const [c, r] of l) {
+      const m = c.dataset.modo, id = c.dataset.fig, ya = c.dataset.ok === '1';
+      if (!r.width || r.bottom < -500 || r.top > v + 500) { if (ya) { c.width = c.height = 0; c.dataset.ok = ''; } continue; }
+      if (vivo && ya && (m !== 'mov' || r.bottom <= 0 || r.top >= v)) continue;
+      if (m === 'mov') { const f = F.fase(id, ms); F.pinta(c, id, f.t, f.a); } else F.pinta(c, id, m === 'fin' ? 1 : 0); c.dataset.ok = '1';
+    }
+  }
+  let ult = 0; const cuadro = ms => { if (ms - ult > 30) { ult = ms; dibuja(ms, true); } requestAnimationFrame(cuadro); };
   let cambioT = 0; addEventListener('resize', () => { clearTimeout(cambioT); cambioT = setTimeout(pinta, 80); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ui.pant === 'entrenando') despierta(); if (!E.sesion && ui.pant === 'rutina' && E.dia !== hoy()) { anota(); nueva(); guarda(); pinta(); } } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ui.pant === 'entrenando') despierta(); if (ui.pant === 'rutina' && otroDia()) { guarda(); pinta(); } } });
 
   window.Entrenamiento84 = {
     habito(r) { if (ui.fin && (!r.id || r.id === ui.fin.id)) { ui.fin.habito = r; if (ui.pant === 'fin') pinta(); } },
     guardado(r) { const m = r.ok ? '' : 'No se guardó: ' + r.detalle; if (m !== ui.error) { ui.error = m; if (ui.pant === 'rutina') pinta(); } },
-    visible() { if (!E.sesion && ui.pant === 'rutina' && E.dia !== hoy()) { anota(); nueva(); guarda(); } pinta(); },
+    visible() { if (ui.pant === 'rutina' && otroDia()) guarda(); pinta(); },
+    /* Desde Pendientes: abre esa rutina. Si toca hoy queda como «Rutina de hoy»; si es de otro día se abre para verla. */
+    abre(id) { const m = E.mias.find(x => x.id === id); if (!m || (ui.pant === 'entrenando' && E.sesion)) return; ui.info = null; ui.elige = null; if (tocan().includes(m)) { ACC.rutina(); if (!E.hecha || E.hecha.mia !== id) { ponMia(m); guarda(); } } else { ACC.mias(); ACC.editarR(id); } pinta(); },
     copiado(r) { ui.dicho = r.ok ? 'Copiada. En el iPhone o iPad abre Entrenamiento desde su ícono › Mis rutinas › Traer rutina › Pegar. Si no aparece, mándatela por Notas o Mensajes.' : 'No se pudo copiar.'; if (ui.pant === 'mias') pinta(); },
     prueba: () => ({ E, ui })
   };
