@@ -102,5 +102,17 @@
   { id: 'inclinacion-lateral', nombre: 'Inclinación lateral', dif: 1, grupo: 'Oblicuos', mas: [], equipo: ['mancuernas'], reps: 12, lado: true, clave: 'No te vayas al frente ni atrás.',
     pasos: ['De pie, con una mancuerna en una sola mano.', 'Inclínate hacia ese lado, despacio.', 'Sube apretando el costado contrario.'],
     fig: { vista: 'frente', codo: [1, -1], frente: [['pesa', 'mano', 0]],
-      A: { c: [2, 83.5], t: 95, p: [13, 5], p2: [-13, 5], m: { b: [-84, -88] }, m2: { b: [155, 25] } }, B: { c: [-3, 81.5], t: 66, p: [13, 5], p2: [-13, 5], m: { b: [-90, -90] }, m2: { b: [126, -4] } } } }
+      A: { c: [2, 83.5], t: 95, p: [13, 5], p2: [-13, 5], m: { b: [-84, -88] }, m2: { b: [155, 25] } }, B: { c: [-3, 81.5], t: 66, p: [13, 5], p2: [-13, 5], m: { b: [-90, -90] }, m2: { b: [126, -4] } } } },
+  { id: 'tijeras', nombre: 'Tijeras de piernas', dif: 2, grupo: 'Abdomen bajo', mas: [], equipo: [], reps: 20, clave: 'Espalda baja pegada al piso.',
+    pasos: ['Acostado, con las piernas estiradas y un poco arriba.', 'Sube una mientras baja la otra.', 'Cambia sin tocar el piso.'],
+    fig: { cara: 1, rod: [0, 1], codo: [0, -1], A: { c: [0, 11], t: 180, p: { a: 10, l: 78 }, fr: 78, m: { b: [-4, -3] }, p2: { a: 36, l: 78 }, fr2: 78 }, B: { c: [0, 11], t: 180, p: { a: 36, l: 78 }, fr: 78, m: { b: [-4, -3] }, p2: { a: 10, l: 78 }, fr2: 78 } } },
+  { id: 'encogimiento-inverso', nombre: 'Encogimiento inverso', dif: 1, grupo: 'Abdomen bajo', mas: [], equipo: [], reps: 12, clave: 'Sube la cadera con el abdomen, sin impulso.',
+    pasos: ['Acostado, con las rodillas dobladas arriba.', 'Lleva las rodillas al pecho y despega la cadera.', 'Baja en 2 segundos.'],
+    fig: { cara: 1, rod: [-1, 1], codo: [0, -1], A: { c: [0, 11], t: 180, n: 0, p: { r: [38, 38] }, fr: 80, m: { b: [-4, -3] } }, B: { c: [-5, 20], t: 191, n: -10, p: { r: [-2, 52] }, fr: 80, m: { b: [4, -12] } } } },
+  { id: 'plancha-argollas', nombre: 'Plancha en argollas', dif: 2, grupo: 'Abdomen', mas: ['Hombro'], equipo: ['argollas'], seg: 20, clave: 'Argollas quietas bajo los hombros.',
+    pasos: ['Manos en argollas bajas, brazos estirados.', 'Cuerpo recto y abdomen apretado.', 'Aguanta sin que se abran las argollas.'],
+    fig: { cara: -1, rod: [0, -1], codo: [1, 0.5], atras: [['tubo', [-72, 128], [-12, 128], 4.5], ['cinta', [-45, 128], 'mano2'], ['cinta', [-42, 128], 'mano']], frente: [['anilla', 'mano']], A: { c: [7.3, 46], t: 155, p: [78, 13], f: -100, m: [-42, 18] }, B: { c: [7, 48], t: 154.5, p: [78, 13], f: -94, m: [-42, 18] }, iso: 1 } },
+  { id: 'plancha-toque', nombre: 'Plancha con toque de rodilla', dif: 2, grupo: 'Abdomen', mas: ['Hombro'], equipo: [], reps: 12, clave: 'La cadera no gira.',
+    pasos: ['En posición de flexión, con los brazos rectos.', 'Lleva una rodilla al codo de ese lado.', 'Regresa y cambia de pierna.'],
+    fig: { cara: -1, rod: [-1, -1], codo: [1, 0.4], A: { c: [6, 45], t: 169, p: [77, 13], f: -98, p2: [77, 13], f2: -98, m: [-41, 4] }, B: { c: [6, 45], t: 169, p: [-2, 20], f: -96, p2: [77, 13], f2: -98, m: [-41, 4] } } }
 ];

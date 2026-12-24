@@ -9,6 +9,15 @@
   const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen'].map(z => require('./zona-' + z + '.js'))) : raiz.Zonas;
   const CAT = ZONAS.slice(1).flatMap(z => Z[z].map(x => { const { fig, ...e } = x, peso = e.sinPeso ? '' : e.equipo.includes('mancuernas') ? 'Peso por mancuerna' : e.equipo.includes('discos') ? 'Peso total de la barra' : e.equipo.some(q => q === 'poleas' || q === 'aparatos') ? 'Peso en el aparato' : ''; return { ...e, zona: z, zonas: [z], series: 3, peso, familia: e.familia || (peso ? 'Pesas' : 'Calistenia'), nivel: e.nivel || 0 }; }));
   const POR = Object.fromEntries(CAT.map(e => [e.id, e]));
+  /* Cada ejercicio vive en un solo nivel de la familia de su músculo. Los de progresión conservan el suyo; los demás entran al primer nivel de su dificultad, salvo los que aquí van más arriba. */
+  const MUSCULOS = { Pecho: 'Empuje', Hombro: 'Empuje', 'Tríceps': 'Empuje', Espalda: 'Jalón', 'Bíceps': 'Jalón', 'Cuádriceps': 'Piernas', Femoral: 'Piernas', 'Glúteo': 'Piernas', Pantorrilla: 'Piernas', Abdomen: 'Abdomen' };
+  const SUBE = {
+    2: 'flexion-banco press-piso press-banca-guiada press-inclinado-maquina elevacion-lateral elevacion-frontal rotacion-externa-polea pajaro-maquina fondos-silla patada-triceps fondos-maquina remo-mancuerna remo-argollas remo-una-mano-banco remo-polea-una-mano dominada-asistida encogimiento-barra curl-martillo curl-alternado curl-sentado curl-cuerda-polea zancada-atras sentadilla-copa subida-banco sentadilla-pared puente-banco peso-muerto-polea curl-femoral-polea sentadilla-sumo puente-mancuerna patada-polea sumo-mancuerna elevacion-talones puntas-sostener talones-sentado-mancuernas talones-maquina-sentado encogimiento-inverso encogimiento-polea pallof rodillas-paralelas inclinacion-lateral',
+    3: 'press-alterno-piso aperturas-piso pullover-piso press-banco-mancuernas press-hombro elevacion-frontal-disco pajaros-mancuernas y-boca-abajo fondos-banco flexion-cerrada-rodillas press-cerrado-piso',
+    5: 'flexion-mancuernas flexion-un-pie flexion-argollas-inclinada press-inclinado-barra press-declinado-barra aperturas-inclinadas aperturas-poleas-banco cruce-polea-baja cruce-una-mano flexion-pica press-militar-barra press-una-mano press-hombro-polea jalon-cara-argollas flexion-diamante press-cerrado extension-una-polea extension-una-cabeza' };
+  const sube = Object.fromEntries(Object.entries(SUBE).flatMap(([n, t]) => t.split(' ').map(id => [id, +n])));
+  for (const e of CAT) { e.musculo = MUSCULOS[e.grupo] ? e.grupo : e.zona; e.fam = MUSCULOS[e.musculo]; e.escalon = e.nivel || sube[e.id] || (e.fam === 'Empuje' ? [0, 1, 4, 6] : [0, 1, 3, 4])[e.dif]; }
+  const delNivel = (f, n) => { const o = Object.keys(MUSCULOS); return CAT.filter(e => e.fam === f && e.escalon === n).sort((a, b) => (a.nivel ? 0 : 1) - (b.nivel ? 0 : 1) || o.indexOf(a.musculo) - o.indexOf(b.musculo)); };
   const familia = f => CAT.filter(e => e.familia === f).sort((a, b) => a.nivel - b.nivel);
   const DESCANSO = 60;
   /* Un renglón de rutina puede traer sus propias repeticiones, segundos, peso y descanso; si no, valen los del ejercicio. */
@@ -161,6 +170,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, delNivel };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);
