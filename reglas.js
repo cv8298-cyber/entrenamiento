@@ -3,88 +3,99 @@
   'use strict';
   const FAMILIAS = ['Empuje', 'Jalón', 'Piernas', 'Abdomen'];
   const ZONAS = ['Cuerpo completo', 'Pecho', 'Espalda', 'Hombro', 'Brazo', 'Piernas', 'Abdomen'];
-  const E = (id, nombre, familia, nivel, zonas, mas, equipo, reps, clave, pasos) => ({ id, nombre, familia, nivel, zonas, mas, equipo, series: 3, clave, pasos, ...reps });
-  const r = n => ({ reps: n }), s = n => ({ seg: n }), l = n => ({ reps: n, lado: true });
-  const CAT = [
-    E('flexion-pared', 'Flexión en pared', 'Empuje', 1, ['Pecho'], ['Brazo', 'Hombro'], '', r(12), 'Cuerpo recto. Baja en 2 segundos.', ['Manos en la pared, a la altura del pecho.', 'Cuerpo recto de cabeza a talones.', 'Acerca el pecho en 2 segundos y empuja.']),
-    E('flexion-inclinada', 'Flexión inclinada', 'Empuje', 2, ['Pecho'], ['Brazo', 'Hombro'], '', r(10), 'Cuerpo recto. Baja en 2 segundos.', ['Manos en el borde de una mesa firme, un poco más abiertas que los hombros.', 'Cuerpo recto de cabeza a talones.', 'Baja en 2 segundos y sube.']),
-    E('flexion-rodillas', 'Flexión de rodillas', 'Empuje', 3, ['Pecho'], ['Brazo', 'Hombro'], '', r(10), 'Recto de cabeza a rodillas.', ['Rodillas en el piso y manos bajo los hombros.', 'Cadera alineada; no la dejes caer.', 'Baja en 2 segundos y sube.']),
-    E('flexion-completa', 'Flexión completa', 'Empuje', 4, ['Pecho'], ['Brazo', 'Hombro'], '', r(8), 'Aprieta abdomen y glúteos.', ['Manos bajo los hombros y puntas de los pies apoyadas.', 'Cuerpo recto de cabeza a talones.', 'Baja el pecho casi al piso y sube.']),
-    E('flexion-pies', 'Flexión con pies elevados', 'Empuje', 5, ['Pecho', 'Hombro'], ['Brazo'], '', r(8), 'No arquees la espalda.', ['Pies en una banca o silla firme.', 'Manos bajo los hombros, cuerpo recto.', 'Baja en 2 segundos y sube.']),
-    E('flexion-vertical', 'Flexión vertical en pared', 'Empuje', 6, ['Hombro'], ['Brazo', 'Pecho'], '', r(5), 'Baja despacio, sin golpear la cabeza.', ['Parado de manos, con los talones en la pared.', 'Abdomen apretado y mirada entre las manos.', 'Baja despacio hasta casi tocar el piso y empuja.']),
-    E('remo-barra', 'Remo bajo barra', 'Jalón', 1, ['Espalda'], ['Brazo'], 'barra', r(8), 'Lleva el pecho a la barra.', ['Cuelga bajo una barra baja, con los talones en el piso.', 'Cuerpo recto de cabeza a talones.', 'Jala hasta acercar el pecho y baja despacio.']),
-    E('colgado', 'Colgado en barra', 'Jalón', 2, ['Espalda'], ['Brazo'], 'barra', s(20), 'Hombros activos; respira.', ['Toma la barra con las manos al ancho de los hombros.', 'Baja los hombros, lejos de las orejas.', 'Aguanta colgado sin balancearte.']),
-    E('dominada-negativa', 'Dominada negativa', 'Jalón', 3, ['Espalda'], ['Brazo'], 'barra', r(4), 'Sólo la bajada, en 4 segundos.', ['Sube con ayuda de una silla: barbilla sobre la barra.', 'Suelta los pies y baja en 4 segundos.', 'Vuelve a subir con la silla.']),
-    E('dominada', 'Dominada', 'Jalón', 4, ['Espalda'], ['Brazo'], 'barra', r(5), 'Sin impulso. Baja completo.', ['Cuelga con los brazos estirados.', 'Jala hasta pasar la barbilla sobre la barra.', 'Baja despacio hasta estirar los brazos.']),
-    E('sentadilla', 'Sentadilla', 'Piernas', 1, ['Piernas'], [], '', r(15), 'Pecho arriba y talones en el piso.', ['Pies al ancho de los hombros.', 'Lleva la cadera atrás, como si te sentaras.', 'Baja en 2 segundos y sube.']),
-    E('zancada', 'Zancada', 'Piernas', 2, ['Piernas'], [], '', l(8), 'Torso derecho. Cambia de lado.', ['Da un paso largo al frente.', 'Baja hasta que la rodilla de atrás casi toque el piso.', 'Sube empujando con el talón de adelante.']),
-    E('sentadilla-bulgara', 'Sentadilla búlgara', 'Piernas', 3, ['Piernas'], [], '', l(8), 'El peso va en la pierna de adelante.', ['Empeine de atrás sobre una silla firme.', 'Baja derecho en 2 segundos.', 'Sube con el talón de adelante.']),
-    E('sentadilla-una', 'Sentadilla a una pierna', 'Piernas', 4, ['Piernas'], [], '', l(5), 'Baja lento; apóyate si lo necesitas.', ['De pie en una pierna, con la otra al frente.', 'Baja despacio con los brazos al frente.', 'Sube sin apoyar el otro pie.']),
-    E('plancha-rodillas', 'Plancha de rodillas', 'Abdomen', 1, ['Abdomen'], [], '', s(25), 'Cadera alineada; respira.', ['Antebrazos y rodillas en el piso.', 'Recto de cabeza a rodillas.', 'Aprieta el abdomen y aguanta.']),
-    E('plancha', 'Plancha', 'Abdomen', 2, ['Abdomen'], [], '', s(30), 'No dejes caer la cadera.', ['Antebrazos y puntas de los pies en el piso.', 'Recto de cabeza a talones.', 'Aprieta abdomen y glúteos, y aguanta.']),
-    E('elevacion-piernas', 'Elevación de piernas', 'Abdomen', 3, ['Abdomen'], [], '', r(10), 'Espalda baja pegada al piso.', ['Acostado boca arriba, con los brazos a los lados.', 'Sube las piernas juntas hasta la vertical.', 'Baja en 2 segundos, sin tocar el piso.']),
-    E('navaja', 'Navaja', 'Abdomen', 4, ['Abdomen'], [], '', r(8), 'Sube y baja con control.', ['Acostado, con brazos y piernas estirados.', 'Sube torso y piernas al mismo tiempo.', 'Toca hacia tus pies y baja despacio.']),
-    E('press-piso', 'Press en piso', 'Pesas', 0, ['Pecho'], ['Brazo'], 'mancuernas', r(10), 'Los codos tocan suave el piso.', ['Acostado, con las rodillas dobladas.', 'Mancuernas sobre los codos.', 'Empuja hasta estirar los brazos y baja en 2 segundos.']),
-    E('remo-mancuerna', 'Remo con mancuernas', 'Pesas', 0, ['Espalda'], ['Brazo'], 'mancuernas', r(10), 'Espalda recta; codos hacia atrás.', ['Rodillas suaves y torso inclinado.', 'Lleva las mancuernas a la cintura.', 'Baja en 2 segundos.']),
-    E('curl', 'Curl de bíceps', 'Pesas', 0, ['Brazo'], [], 'mancuernas', r(12), 'Codos quietos, junto al cuerpo.', ['De pie, con los brazos estirados.', 'Sube las mancuernas sin mover los codos.', 'Baja en 2 segundos.']),
-    E('press-hombro', 'Press de hombro', 'Pesas', 0, ['Hombro'], ['Brazo'], 'mancuernas', r(10), 'No arquees la espalda.', ['De pie, con las mancuernas a la altura de los hombros.', 'Aprieta el abdomen.', 'Empuja hacia arriba y baja en 2 segundos.']),
-    E('sentadilla-copa', 'Sentadilla copa', 'Pesas', 0, ['Piernas'], [], 'mancuernas', r(12), 'Mancuerna pegada al pecho.', ['Sujeta una mancuerna vertical con las dos manos.', 'Baja con el pecho arriba.', 'Sube empujando con los talones.']),
-    E('peso-muerto', 'Peso muerto rumano', 'Pesas', 0, ['Piernas'], ['Espalda'], 'mancuernas', r(10), 'Espalda recta; lleva la cadera atrás.', ['De pie, con las mancuernas frente a los muslos.', 'Lleva la cadera atrás con las rodillas suaves.', 'Baja hasta media pierna y sube.'])
-  ];
+  const NIVELES = ['', 'Principiante', 'Intermedio', 'Avanzado'];
+  const EQUIPO = { barra: 'Barra fija', argollas: 'Argollas', mancuernas: 'Mancuernas', discos: 'Barra con discos', banco: 'Banco', poleas: 'Poleas', aparatos: 'Aparatos' }, EQ = Object.keys(EQUIPO);
+  /* Catálogo: una sola fuente, los archivos zona-*.js. Cada ejercicio cuenta en una sola zona. */
+  const Z = typeof module === 'object' && module.exports ? Object.assign({}, ...['pecho', 'espalda', 'hombro', 'brazo', 'piernas', 'abdomen'].map(z => require('./zona-' + z + '.js'))) : raiz.Zonas;
+  const CAT = ZONAS.slice(1).flatMap(z => Z[z].map(x => { const { fig, ...e } = x, peso = e.sinPeso ? '' : e.equipo.includes('mancuernas') ? 'Peso por mancuerna' : e.equipo.includes('discos') ? 'Peso total de la barra' : e.equipo.some(q => q === 'poleas' || q === 'aparatos') ? 'Peso en el aparato' : ''; return { ...e, zona: z, zonas: [z], series: 3, peso, familia: e.familia || (peso ? 'Pesas' : 'Calistenia'), nivel: e.nivel || 0 }; }));
   const POR = Object.fromEntries(CAT.map(e => [e.id, e]));
   const familia = f => CAT.filter(e => e.familia === f).sort((a, b) => a.nivel - b.nivel);
   const DESCANSO = 60;
-  const trabajo = e => e.seg ? e.seg : e.reps * 3 * (e.lado ? 2 : 1);
-  const segundos = items => Math.max(0, items.reduce((t, i) => t + i.series * (trabajo(POR[i.id]) + DESCANSO), 0) - (items.length ? DESCANSO : 0));
+  /* Un renglón de rutina puede traer sus propias repeticiones, segundos, peso y descanso; si no, valen los del ejercicio. */
+  const cuanto = i => { const e = POR[i.id]; return e.seg ? i.seg || e.seg : i.reps || e.reps; };
+  const descanso = i => i.descanso === undefined ? DESCANSO : i.descanso;
+  const trabajo = i => POR[i.id].seg ? cuanto(i) * (POR[i.id].lado ? 2 : 1) : cuanto(i) * 3 * (POR[i.id].lado ? 2 : 1);
+  const segundos = items => Math.max(0, items.reduce((t, i) => t + i.series * (trabajo(i) + descanso(i)), 0) - (items.length ? descanso(items[items.length - 1]) : 0));
   const minutos = items => Math.max(1, Math.round(segundos(items) / 60));
-  const meta = (e, series) => (series || e.series) + ' × ' + (e.seg ? e.seg + ' s' : e.reps + (e.lado ? ' por lado' : ''));
-  const puede = (e, equipo) => !e.equipo || equipo.includes(e.equipo);
+  const meta = (e, i) => { i = typeof i === 'object' ? i : { id: e.id, series: i || e.series }; return i.series + ' × ' + cuanto(i) + (e.seg ? ' s' : '') + (e.lado ? ' por lado' : ''); };
+  const puede = (e, equipo) => e.equipo.every(q => equipo.includes(q)); // si pide dos equipos, hacen falta los dos
 
-  /* Arma una rutina. Nunca usa equipo que no esté marcado. pide = {zonas, sin, minutos, cuantos, equipo}. */
-  function armar(pide, niveles) {
-    const equipo = pide.equipo || [], sin = pide.sin || [];
-    let zonas = (pide.zonas && pide.zonas.length ? pide.zonas : ['Cuerpo completo']); const todo = zonas.includes('Cuerpo completo');
-    if (todo) zonas = ['Pecho', 'Espalda', 'Piernas', 'Abdomen', 'Hombro', 'Brazo'];
-    zonas = zonas.filter(z => !sin.includes(z));
-    const libre = e => puede(e, equipo) && !e.zonas.every(z => sin.includes(z));
-    const actual = f => { const n = niveles[f] || 1, c = familia(f).filter(libre); return c.filter(e => e.nivel <= n).pop(); };
-    const base = FAMILIAS.map(actual).filter(Boolean), pesas = CAT.filter(e => e.familia === 'Pesas' && libre(e));
-    const vecinos = FAMILIAS.flatMap(f => familia(f).filter(e => libre(e) && Math.abs(e.nivel - (niveles[f] || 1)) === 1).sort((a, b) => a.nivel - b.nivel)); // para completar: un nivel menos o uno más
-    const orden = [], mete = e => { if (e && !orden.includes(e)) orden.push(e); };
-    const vuelta = (grupos) => { const colas = zonas.map(z => grupos(z)); for (let i = 0; colas.some(c => c.length > i); i++) colas.forEach(c => mete(c[i])); };
-    vuelta(z => { const a = base.filter(e => e.zonas.includes(z)), b = pesas.filter(e => e.zonas.includes(z)), o = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (a[i]) o.push(a[i]); if (b[i]) o.push(b[i]); } return o; });
-    vuelta(z => vecinos.filter(e => e.zonas.includes(z)));
-    vuelta(z => [...base, ...pesas].filter(e => e.mas.includes(z)));
-    vuelta(z => vecinos.filter(e => e.mas.includes(z)));
-    if (!orden.length) return { items: [], aviso: faltaEquipo(zonas, equipo) };
+  /* Qué tan cerca está del nivel pedido: el suyo, luego el que sigue hacia arriba y al final los fáciles. */
+  const PASO = { 1: [9, 0, 1, 4], 2: [9, 4, 0, 1], 3: [9, 4, 1, 0] };
+  const vacia = () => ({ ultimas: {}, usos: {}, vetados: [] });
+  const esActual = (e, niveles) => e.nivel > 0 && e.nivel === (niveles[e.familia] || 1);
+  function lejos(e, dif, niveles) { if (e.nivel && e.nivel < (niveles[e.familia] || 1)) return 4; if (esActual(e, niveles) && e.dif >= dif) return 0; return PASO[dif][e.dif]; }
+  function posibles(pide, mem) {
+    const eq = pide.equipo || [], solo = pide.solo || null, quita = pide.quita || [], g = pide.grupos || [];
+    return CAT.filter(e => puede(e, eq) && !mem.vetados.includes(e.id) && !e.equipo.some(q => quita.includes(q)) && (!solo || (solo.length ? e.equipo.some(q => solo.includes(q)) : !e.equipo.length)) && (!g.length || g.includes(e.grupo) || !CAT.some(x => x.zona === e.zona && g.includes(x.grupo))));
+  }
+  const orden = mem => { const v = Object.entries(mem.usos).sort((a, b) => a[1] - b[1]).map(x => x[0]); return id => v.includes(id) ? 100 + 100 * (v.indexOf(id) + 1) / v.length : 0; };
+
+  /* Arma una rutina. Nunca usa equipo que no esté marcado ni lo que está en «No me gusta».
+     pide = {zonas, sin, grupos, minutos, cuantos, equipo, solo, quita, nivel}. mem = {ultimas: {zona: ids}, usos: {id: turno}, vetados: ids}. */
+  function armar(pide, niveles, mem) {
+    mem = { ...vacia(), ...mem }; const sin = pide.sin || [], dif = pide.nivel || 1, uso = orden(mem);
+    let zonas = pide.zonas && pide.zonas.length ? pide.zonas : ['Cuerpo completo'];
+    if (zonas.includes('Cuerpo completo')) zonas = ['Pecho', 'Espalda', 'Piernas', 'Abdomen', 'Hombro', 'Brazo'];
+    zonas = zonas.filter(z => !sin.includes(z)); const libres = posibles(pide, mem);
+    /* Por zona: primero lo que no salió la última vez; reparte músculos y equipo. */
+    const cola = z => {
+      const c = libres.filter(e => e.zona === z), ult = mem.ultimas[z] || [], o = [], g = {}, q = {};
+      while (c.length) {
+        let m = 0, mc = Infinity;
+        c.forEach((e, k) => { const l = lejos(e, dif, niveles), tier = l >= 4 ? 4 : ult.includes(e.id) ? 2 + l : l, ek = e.equipo.join(), v = tier * 1e4 + (g[e.grupo] || 0) * 300 + (q[ek] || 0) * 60 + uso(e.id) + (esActual(e, niveles) ? -250 : e.nivel ? 150 : 0) + k * .1; if (v < mc) { mc = v; m = k; } });
+        const e = c.splice(m, 1)[0]; o.push(e); g[e.grupo] = (g[e.grupo] || 0) + 1; const ek = e.equipo.join(); q[ek] = (q[ek] || 0) + 1;
+      }
+      return o;
+    };
+    const colas = zonas.map(cola), todos = []; for (let i = 0; colas.some(c => c.length > i); i++) colas.forEach(c => { if (c[i]) todos.push(c[i]); });
+    if (!todos.length) return { items: [], aviso: faltaEquipo(zonas, pide, mem) };
     const min = pide.minutos || 0, tope = min ? min * 60 : Infinity; let items = [], aviso = '';
     if (pide.cuantos) {
-      items = orden.slice(0, pide.cuantos).map(e => ({ id: e.id, series: e.series }));
+      items = todos.slice(0, pide.cuantos).map(e => ({ id: e.id, series: e.series }));
       if (items.length < pide.cuantos) aviso = 'Con esa zona y equipo sólo hay ' + items.length + (items.length === 1 ? ' ejercicio.' : ' ejercicios.');
       while (segundos(items) > tope && items.some(i => i.series > 1)) { const m = Math.max(...items.map(i => i.series)); for (let k = items.length - 1; k >= 0; k--) if (items[k].series === m) { items[k].series--; break; } }
       if (segundos(items) > tope) aviso = 'No caben en ' + min + ' min ni con una serie cada uno; te tomará unos ' + minutos(items) + ' min.';
     } else {
-      for (const e of orden) { if (items.length >= (min ? 10 : 6)) break; const n = [...items, { id: e.id, series: e.series }]; if (segundos(n) <= tope) items = n; }
-      if (!items.length) { const i = { id: orden[0].id, series: orden[0].series }; while (i.series > 1 && segundos([i]) > tope) i.series--; items = [i]; }
+      for (const e of todos) { if (items.length >= (min ? 12 : 6)) break; const n = [...items, { id: e.id, series: e.series }]; if (segundos(n) <= tope) items = n; }
+      if (!items.length) { const i = { id: todos[0].id, series: todos[0].series }; while (i.series > 1 && segundos([i]) > tope) i.series--; items = [i]; }
       if (min && segundos(items) < tope * .7) aviso = 'Con esa zona y equipo alcanza para unos ' + minutos(items) + ' min.';
     }
+    const otros = items.map(i => POR[i.id]).filter(e => e.dif !== dif && !esActual(e, niveles));
+    if (otros.length) { const n = [...new Set(otros.map(e => e.dif))].sort().map(d => otros.filter(e => e.dif === d).length + ' de ' + NIVELES[d]); aviso = (aviso ? aviso + ' ' : '') + 'Incluye ' + lista(n, 'y', 1) + ' para completar sin repetir.'; }
     return { items, aviso };
   }
-  function faltaEquipo(zonas, equipo) {
-    const f = [...new Set(CAT.filter(e => e.equipo && !equipo.includes(e.equipo) && e.zonas.some(z => zonas.includes(z))).map(e => e.equipo))];
+  /* Otro ejercicio de la misma zona que no esté en la rutina: primero tu nivel y lo que hace más que no sale. */
+  function otro(rutina, k, pide, niveles, mem) {
+    mem = { ...vacia(), ...mem }; const e = POR[rutina[k].id], dif = pide.nivel || 1, uso = orden(mem), ya = rutina.map(i => i.id);
+    const busca = p => posibles(p, mem).filter(x => x.zona === e.zona && !ya.includes(x.id)).map((x, i) => [lejos(x, dif, niveles) * 1e4 + uso(x.id) * 3 + (x.grupo === e.grupo ? 0 : 60) + (x.nivel && !esActual(x, niveles) ? 40 : 0) + i * .1, x]).sort((a, b) => a[0] - b[0]).map(x => x[1])[0];
+    return busca({ ...pide, grupos: pide.grupos }) || busca({ equipo: pide.equipo }) || null;
+  }
+  /* Anota una rutina para que la siguiente de esas zonas sea distinta. */
+  function recuerda(mem, items) {
+    const m = { ...vacia(), ...mem, ultimas: { ...(mem && mem.ultimas) }, usos: { ...(mem && mem.usos) } }, n = Math.max(0, ...Object.values(m.usos)) + 1;
+    for (const z of ZONAS.slice(1)) { const ids = items.filter(i => POR[i.id].zona === z).map(i => i.id); if (ids.length) m.ultimas[z] = ids; }
+    items.forEach(i => { m.usos[i.id] = n; }); return m;
+  }
+  function faltaEquipo(zonas, pide, mem) {
+    const eq = pide.equipo || [], c = CAT.filter(e => zonas.includes(e.zona)); if (!zonas.length) return 'Quitaste todas las zonas. Elige al menos una.';
+    if (pide.solo && pide.solo.length) return 'No hay ejercicios de ' + lista(zonas) + ' sólo con ' + lista(pide.solo.map(q => EQUIPO[q])) + '.';
+    if (c.some(e => puede(e, eq) && mem.vetados.includes(e.id))) return 'Los que quedan están en «No me gusta». Vuelve a activar alguno.';
+    const f = [...new Set(c.filter(e => e.equipo.length === 1 && !eq.includes(e.equipo[0])).map(e => EQUIPO[e.equipo[0]]))];
     return f.length ? 'Para ' + lista(zonas) + ' necesitas ' + lista(f, 'o') + '. Márcalo si lo tienes o elige otra zona.' : 'No hay ejercicios con esas opciones.';
   }
-  const lista = (a, c) => { a = a.map(x => x.toLowerCase()); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ' + (c || 'y') + ' ' + a[a.length - 1]; };
+  const lista = (a, c, igual) => { if (!igual) a = a.map(x => x.toLowerCase()); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ' + (c || 'y') + ' ' + a[a.length - 1]; };
 
   /* ---------- Cuadro de texto ---------- */
   const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, doce: 12, quince: 15, veinte: 20, veinticinco: 25, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60 };
   const PAL = {
     'Cuerpo completo': 'cuerpo completo|todo el cuerpo|cuerpo entero|de todo', 'Pecho': 'pecho|pectoral(?:es)?|empuje|flexion(?:es)?|lagartijas?', 'Espalda': 'espalda|dorsal(?:es)?|jalon|dominadas?|remo',
-    'Hombro': 'hombros?', 'Brazo': 'brazos?|biceps|triceps|curl', 'Piernas': 'piernas?|gluteos?|cuadriceps|sentadillas?|zancadas?|muslos?|pantorrillas?', 'Abdomen': 'abdomen|abdominal(?:es)?|abs|core|panza|plancha'
+    'Hombro': 'hombros?', 'Brazo': 'brazos?|biceps|triceps|curl', 'Piernas': 'piernas?|gluteos?|cuadriceps|femoral(?:es)?|isquios?|sentadillas?|zancadas?|muslos?|pantorrillas?', 'Abdomen': 'abdomen|abdominal(?:es)?|abs|core|panza|plancha'
   };
+  const GRU = { 'Bíceps': 'biceps', 'Tríceps': 'triceps', 'Glúteo': 'gluteos?', 'Cuádriceps': 'cuadriceps', 'Femoral': 'femoral(?:es)?|isquios?', 'Pantorrilla': 'pantorrillas?' };
   const limpia = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   function entender(texto) {
-    let t = ' ' + limpia(texto) + ' '; const o = { zonas: [], sin: [], minutos: 0, cuantos: 0, equipo: null, claro: false };
+    let t = ' ' + limpia(texto) + ' '; const o = { zonas: [], sin: [], grupos: [], minutos: 0, cuantos: 0, nivel: 0, equipo: null, claro: false };
     t = t.replace(/ (treinta|cuarenta|cincuenta) y cinco /g, (_, a) => ' ' + (NUM[a] + 5) + ' ');
     if (/ hora y media /.test(t)) { o.minutos = 90; t = t.replace(/ (?:una |1 )?hora y media /, ' '); }
     else if (/ tres cuartos de hora /.test(t)) { o.minutos = 45; t = t.replace(/ tres cuartos de hora /, ' '); }
@@ -96,29 +107,48 @@
     if (!o.minutos && (m = t.match(/ (una|1|2) horas? /))) o.minutos = (m[1] === 'una' ? 1 : +m[1]) * 60;
     if ((m = t.match(/ (\d+|un|una) (?:ejercicios?|movimientos?|rutinas de ejercicio) /))) o.cuantos = +m[1] || 1;
     else if ((m = t.match(new RegExp(' (\\d+) (?:de |para )?(?:' + Object.values(PAL).join('|') + ') ')))) o.cuantos = +m[1];
-    // equipo: lo que se nombra en positivo es lo único que se usa; lo que se niega se quita
+    if ((m = t.match(/ (principiantes?|faciles|facil|basicos?|intermedi[oa]s?|avanzad[oa]s?|dificil(?:es)?) /))) o.nivel = /^(prin|fac|bas)/.test(m[1]) ? 1 : /^int/.test(m[1]) ? 2 : 3;
+    // equipo: lo que se nombra en positivo es lo único que se usa; lo que se niega se quita. «barra» sola puede ser cualquiera de las dos.
     const no = '(?:sin|no tengo|no hay|nada de|menos|excepto)(?: usar)?(?: las?| los?| el| mis?)? ';
-    const eq = { barra: 'barras?', mancuernas: 'mancuernas?|pesas?|pesos?' };
-    if (/ sin (?:nada de )?(?:equipo|aparatos?|material) | peso corporal | solo (?:mi|el) cuerpo /.test(t)) o.equipo = { solo: [], quita: [] };
+    let v = t.replace(/ barras? (?:con |de )?(?:discos?|olimpica|pesas?|pesada|larga) /g, ' #discos ').replace(/ barras? (?:fijas?|de dominadas?) /g, ' #barra ');
+    const eq = [[['barra'], '#barra'], [['discos'], '#discos|discos?'], [['barra', 'discos'], 'barras?'], [['argollas'], 'argollas?|anillas?|aros?'], [['mancuernas'], 'mancuernas?'], [['mancuernas', 'discos'], 'pesas?|pesos?|peso libre'], [['banco'], 'bancos?|bancas?'], [['poleas'], 'poleas?|cables?'], [['aparatos'], 'aparatos?|maquinas?']];
+    if (/ sin (?:nada de )?(?:equipo|material) | peso corporal | solo (?:mi|el) cuerpo | calistenia /.test(t)) o.equipo = { solo: [], quita: [] };
+    else if (/ (?:con todo|tengo todo|todo el equipo) /.test(v)) o.equipo = { solo: null, quita: [], todo: true };
     else {
-      const solo = [], quita = [];
-      for (const k in eq) { if (new RegExp(' ' + no + '(?:' + eq[k] + ') ').test(t)) quita.push(k); else if (new RegExp(' (?:' + eq[k] + ') ').test(t)) solo.push(k); }
-      if (/ sin [a-z ]*?(?:barras?|mancuernas?|pesas?) ni /.test(t)) { ['barra', 'mancuernas'].forEach(k => { if (new RegExp(' ni (?:' + eq[k] + ') ').test(t)) { quita.push(k); const i = solo.indexOf(k); if (i >= 0) solo.splice(i, 1); } }); }
-      if (solo.length || quita.length) o.equipo = { solo: solo.length ? solo : null, quita };
+      const solo = [], quita = [], niega = / sin [a-z# ]*? ni /.test(v);
+      for (const [ids, p] of eq) { if (new RegExp(' ' + no + '(?:' + p + ') ').test(v) || (niega && new RegExp(' ni (?:' + p + ') ').test(v))) quita.push(...ids); else if (new RegExp(' (?:' + p + ') ').test(v)) solo.push(ids); }
+      if (solo.length || quita.length) o.equipo = { solo: solo.length ? solo : null, quita: [...new Set(quita)] };
     }
+    for (const g in GRU) if (new RegExp(' (?:' + GRU[g] + ') ').test(t) && !new RegExp(' ' + no + '(?:' + GRU[g] + ') ').test(t)) o.grupos.push(g);
     for (const z in PAL) {
       if (new RegExp(' ' + no + '(?:' + PAL[z] + ') ').test(t)) o.sin.push(z);
       else if (new RegExp(' (?:' + PAL[z] + ') ').test(t)) o.zonas.push(z);
     }
     o.minutos = o.minutos ? Math.max(5, Math.min(120, o.minutos)) : 0; o.cuantos = Math.min(12, o.cuantos);
-    o.claro = !!(o.zonas.length || o.sin.length || o.minutos || o.cuantos || o.equipo);
+    o.claro = !!(o.nivel || o.zonas.length || o.sin.length || o.minutos || o.cuantos || o.equipo);
     return o;
   }
-  const equipoFinal = (pedido, marcado) => { // el texto nunca agrega equipo sin marcar
-    if (!pedido) return { equipo: marcado, falta: [] };
-    const base = pedido.solo ? pedido.solo : marcado;
-    return { equipo: base.filter(x => marcado.includes(x) && !pedido.quita.includes(x)), falta: base.filter(x => !marcado.includes(x)) };
+  /* Lo escrito contra lo marcado: qué se usa hoy y qué falta marcar. */
+  const equipoFinal = (pedido, marcado) => {
+    if (!pedido) return { equipo: marcado, solo: null, quita: [], falta: [] };
+    if (pedido.todo) return { equipo: EQ, solo: null, quita: [], falta: EQ.filter(q => !marcado.includes(q)) };
+    const falta = [], solo = pedido.solo && [...new Set(pedido.solo.flatMap(a => { const t = a.filter(q => marcado.includes(q)); if (t.length) return t; falta.push(a[0]); return [a[0]]; }))].filter(q => !pedido.quita.includes(q));
+    return { equipo: (solo || marcado).filter(q => marcado.includes(q) && !pedido.quita.includes(q)), solo, quita: pedido.quita, falta: falta.filter(q => !pedido.quita.includes(q)) };
   };
+
+  /* ---------- Pasar una rutina de un aparato a otro: texto que se copia y se pega. No sale a internet. ---------- */
+  const b64 = { de: t => { const b = new TextEncoder().encode(t); let s = ''; b.forEach(x => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }, a: t => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };
+  const suma = t => { let h = 5381; for (const c of t) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(36); };
+  function renglon(i) { // un renglón limpio, o nada si no se conoce
+    const e = i && POR[i.id]; if (!e) return null; const n = (v, a, b) => { v = Number(v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : null; }, o = { id: i.id, series: Math.round(n(i.series, 1, 10) || 3) };
+    if (i.reps && !e.seg) o.reps = Math.round(n(i.reps, 1, 100) || e.reps); if (i.seg && e.seg) o.seg = Math.round(n(i.seg, 5, 600) || e.seg); if (e.peso && n(i.kg, 0, 500)) o.kg = Math.round(n(i.kg, 0, 500) * 2) / 2;
+    if (i.descanso !== undefined && i.descanso !== null && n(i.descanso, 0, 600) !== null) o.descanso = Math.round(n(i.descanso, 0, 600)); return o;
+  }
+  const empaca = r => { const c = b64.de(JSON.stringify({ n: r.nombre, i: r.items })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
+  function desempaca(t) {
+    const m = [String(t), String(t).replace(/\s+/g, '')].map(x => x.match(/ENTRENA1\.([\w-]+)\.([0-9a-z]+)/)).find(x => x && suma(x[1]) === x[2]); if (!m) return null; // el segundo intento es por si el correo partió el renglón
+    try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = a.map(renglon).filter(Boolean).slice(0, 30); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length } : null; } catch (_) { return null; }
+  }
 
   /* ---------- Niveles: sube con dos entrenamientos seguidos con todas las series ---------- */
   function progresar(niveles, rachas, hechos) { // hechos = [{id, series, listas}]
@@ -131,6 +161,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, CAT, POR, familia, meta, minutos, segundos, armar, entender, equipoFinal, progresar, lista, DESCANSO };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);
