@@ -23,6 +23,8 @@
     5: 'flexion-mancuernas flexion-un-pie flexion-argollas-inclinada press-inclinado-barra press-declinado-barra aperturas-inclinadas aperturas-poleas-banco cruce-polea-baja cruce-una-mano flexion-pica press-militar-barra press-una-mano press-hombro-polea jalon-cara-argollas flexion-diamante press-cerrado extension-una-polea extension-una-cabeza' };
   const sube = Object.fromEntries(Object.entries(SUBE).flatMap(([n, t]) => t.split(' ').map(id => [id, +n])));
   for (const e of CAT) { e.tipo = tipoDe(e); e.musculo = e.musculo || PASA[e.id] || ALIAS[e.grupo] || (e.grupo in MUSCULOS ? e.grupo : e.zona); e.fam = MUSCULOS[e.musculo]; e.escalon = !e.fam ? e.dif : e.nivel || e.escalon || sube[e.id] || (e.fam === 'Empuje' ? [0, 1, 4, 6] : [0, 1, 3, 4])[e.dif]; }
+  /* Lo que se muestra siempre es Principiante, Intermedio o Avanzado; la clasificación guardada (escalón) no cambia. */
+  const nivelDe = e => !e.fam ? e.dif : e.fam === 'Empuje' ? Math.ceil(e.escalon / 2) : [0, 1, 2, 2, 3][e.escalon];
   const delNivel = (f, n) => { const o = Object.keys(MUSCULOS); return CAT.filter(e => e.fam === f && e.escalon === n).sort((a, b) => (a.nivel ? 0 : 1) - (b.nivel ? 0 : 1) || o.indexOf(a.musculo) - o.indexOf(b.musculo)); };
   const familia = f => CAT.filter(e => e.familia === f).sort((a, b) => a.nivel - b.nivel);
   const DESCANSO = 60;
@@ -30,7 +32,44 @@
   const cuanto = i => { const e = POR[i.id]; return e.seg ? i.seg || e.seg : i.reps || e.reps; };
   const descanso = i => i.descanso === undefined ? DESCANSO : i.descanso;
   const trabajo = i => POR[i.id].seg ? cuanto(i) * (POR[i.id].lado ? 2 : 1) : cuanto(i) * 3 * (POR[i.id].lado ? 2 : 1);
-  const segundos = items => Math.max(0, items.reduce((t, i) => t + i.series * (trabajo(i) + descanso(i)), 0) - (items.length ? descanso(items[items.length - 1]) : 0));
+  /* ---------- Bloques: ejercicios seguidos con el mismo número en `bloque`. Comparten vueltas (series) y descanso. ---------- */
+  const NOMBRE = n => n === 2 ? 'Superserie' : n === 3 ? 'Triserie' : 'Circuito', letra = k => k < 26 ? String.fromCharCode(65 + k) : 'Z' + (k - 25);
+  /* Tramos de la rutina: [{ini, n}]; n = 1 es un ejercicio suelto. */
+  function tramos(items) { const o = []; items.forEach((i, k) => { const u = o[o.length - 1]; if (k && i.bloque && items[k - 1].bloque === i.bloque) u.n++; else o.push({ ini: k, n: 1 }); }); return o; }
+  const tramoDe = (items, k) => tramos(items).find(t => k >= t.ini && k < t.ini + t.n);
+  /* Al salir de un bloque recupera las series y el descanso que tenía antes de unirse. */
+  function suelta(i) { if (i.previo) { i.series = i.previo[0]; if (i.previo[1] === null) delete i.descanso; else i.descanso = i.previo[1]; } delete i.previo; delete i.bloque; return i; }
+  /* Deja la rutina en regla: un bloque de uno vuelve a ser suelto y todos los de un bloque llevan las vueltas y el descanso del primero. */
+  function arregla(items) {
+    if (!items.some(i => i.bloque)) return items; let b = 0;
+    for (const t of tramos(items)) { const g = items.slice(t.ini, t.ini + t.n); if (t.n < 2) { if (g[0].bloque) suelta(g[0]); continue; } b++; g.forEach(i => { i.bloque = b; i.series = g[0].series; i.descanso = descanso(g[0]); }); }
+    return items;
+  }
+  const guardaPrevio = i => { if (!i.bloque) i.previo = [i.series, i.descanso === undefined ? null : i.descanso]; };
+  function une(items, k) { // une el ejercicio k (o su bloque) con el siguiente (o su bloque)
+    const a = tramoDe(items, k), c = tramoDe(items, k + 1); if (!a || !c || a === c || a.ini === c.ini) return items; const id = Math.max(0, ...items.map(i => i.bloque || 0)) + 1, g = items.slice(a.ini, c.ini + c.n), s = g[0].series, d = descanso(g[0]);
+    g.forEach(i => { guardaPrevio(i); i.bloque = id; i.series = s; i.descanso = d; }); return arregla(items);
+  }
+  function separa(items, k) { // corta el bloque entre k y k + 1
+    const t = tramoDe(items, k); if (!t || k + 1 >= t.ini + t.n) return items; const id = Math.max(...items.map(i => i.bloque || 0)) + 1; for (let j = k + 1; j < t.ini + t.n; j++) items[j].bloque = id; return arregla(items);
+  }
+  function mueve(items, k, d) { // dentro del bloque cambia de lugar; al salir pasa completo al otro lado de lo que sigue
+    const j = k + d; if (j < 0 || j >= items.length) return items; const b = items[k].bloque;
+    if (b && items[j].bloque === b) { [items[k], items[j]] = [items[j], items[k]]; return arregla(items); }
+    const t = tramoDe(items, j), x = suelta(items.splice(k, 1)[0]); items.splice(d > 0 ? j - 1 + t.n : t.ini, 0, x); return arregla(items);
+  }
+  const quita = (items, k) => { items.splice(k, 1); return arregla(items); };
+  /* Orden al entrenar. Suelto: todas sus series. Bloque: una serie de cada uno y se repite. `pausa` es el descanso antes de lo que sigue; dentro de una vuelta no hay. */
+  function sigue(items, i, s) {
+    const t = tramoDe(items, i), it = items[i], d = descanso(it);
+    if (i + 1 < t.ini + t.n) return { i: i + 1, s, pausa: 0 }; if (s + 1 < it.series) return { i: t.ini, s: s + 1, pausa: d };
+    return i + 1 < items.length ? { i: i + 1, s: 0, pausa: d } : null;
+  }
+  function antes(items, i, s) {
+    const t = tramoDe(items, i); if (i > t.ini) return { i: i - 1, s }; if (s) return { i: t.ini + t.n - 1, s: s - 1 }; return i ? { i: i - 1, s: items[i - 1].series - 1 } : null;
+  }
+  const donde = (items, i, s) => { const t = tramoDe(items, i), n = items[i].series; return t.n > 1 ? `${NOMBRE(t.n)} · ${letra(i - t.ini)} de ${t.n} · Vuelta ${s + 1} de ${n}` : `Ejercicio ${i + 1} de ${items.length} · Serie ${s + 1} de ${n}`; };
+  const segundos = items => { if (!items.length) return 0; const t = tramos(items).reduce((t, g) => { const l = items.slice(g.ini, g.ini + g.n); return t + l[0].series * (l.reduce((a, i) => a + trabajo(i), 0) + descanso(l[0])); }, 0); return Math.max(0, t - descanso(items[items.length - 1])); };
   const minutos = items => Math.max(1, Math.round(segundos(items) / 60));
   const meta = (e, i) => { i = typeof i === 'object' ? i : { id: e.id, series: i || e.series }; return i.series + ' × ' + cuanto(i) + (e.seg ? ' s' : '') + (e.lado ? ' por lado' : ''); };
   const puede = (e, equipo) => e.equipo.every(q => equipo.includes(q)); // si pide dos equipos, hacen falta los dos
@@ -76,8 +115,8 @@
       if (!items.length) { const i = { id: todos[0].id, series: todos[0].series }; while (i.series > 1 && segundos([i]) > tope) i.series--; items = [i]; }
       if (min && segundos(items) < tope * .7) aviso = 'Con esa zona y equipo alcanza para unos ' + minutos(items) + ' min.';
     }
-    const otros = items.map(i => POR[i.id]).filter(e => e.dif !== dif && !esActual(e, niveles));
-    if (otros.length) { const n = [...new Set(otros.map(e => e.dif))].sort().map(d => otros.filter(e => e.dif === d).length + ' de ' + NIVELES[d]); aviso = (aviso ? aviso + ' ' : '') + 'Incluye ' + lista(n, 'y', 1) + ' para completar sin repetir.'; }
+    const otros = items.map(i => POR[i.id]).filter(e => nivelDe(e) !== dif && !esActual(e, niveles));
+    if (otros.length) { const n = [...new Set(otros.map(nivelDe))].sort().map(d => otros.filter(e => nivelDe(e) === d).length + ' de ' + NIVELES[d]); aviso = (aviso ? aviso + ' ' : '') + 'Incluye ' + lista(n, 'y', 1) + ' para completar sin repetir.'; }
     return { items, aviso };
   }
   /* Otro ejercicio de la misma zona que no esté en la rutina: primero tu nivel y lo que hace más que no sale. */
@@ -158,13 +197,19 @@
   function renglon(i) { // un renglón limpio, o nada si no se conoce
     const e = i && POR[i.id]; if (!e) return null; const n = (v, a, b) => { v = Number(v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : null; }, o = { id: i.id, series: Math.round(n(i.series, 1, 10) || 3) };
     if (i.reps && !e.seg) o.reps = Math.round(n(i.reps, 1, 100) || e.reps); if (i.seg && e.seg) o.seg = Math.round(n(i.seg, 5, 600) || e.seg); if (e.peso && n(i.kg, 0, 500)) o.kg = Math.round(n(i.kg, 0, 500) * 2) / 2;
-    if (i.descanso !== undefined && i.descanso !== null && n(i.descanso, 0, 600) !== null) o.descanso = Math.round(n(i.descanso, 0, 600)); return o;
+    if (i.descanso !== undefined && i.descanso !== null && n(i.descanso, 0, 600) !== null) o.descanso = Math.round(n(i.descanso, 0, 600));
+    if (Number.isInteger(i.bloque) && i.bloque > 0 && i.bloque < 1000) { o.bloque = i.bloque; const p = i.previo; if (Array.isArray(p) && n(p[0], 1, 10) !== null) o.previo = [Math.round(n(p[0], 1, 10)), p[1] === null || p[1] === undefined || n(p[1], 0, 600) === null ? null : Math.round(n(p[1], 0, 600))]; }
+    return o;
   }
   const dias = a => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(d => Number.isInteger(d) && d >= 1 && d <= 7))].sort((x, y) => x - y); // 1 lunes … 7 domingo
-  const empaca = r => { const d = dias(r.dias), c = b64.de(JSON.stringify({ n: r.nombre, i: r.items, ...(d.length ? { d } : {}) })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
+  const renglones = a => arregla((Array.isArray(a) ? a : []).map(renglon).filter(Boolean));
+  /* Hora de la rutina: se guarda «07:00» y se lee «7:00 a.m.». */
+  const hora = h => { const m = /^(\d{1,2}):(\d{2})$/.exec(typeof h === 'string' ? h : ''); return m && +m[1] < 24 && +m[2] < 60 ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+  const horaTxt = h => { h = hora(h); if (!h) return ''; const n = +h.slice(0, 2); return (n % 12 || 12) + h.slice(2) + (n < 12 ? ' a.m.' : ' p.m.'); };
+  const empaca = r => { const d = dias(r.dias), h = hora(r.hora), c = b64.de(JSON.stringify({ n: r.nombre, i: r.items, ...(d.length ? { d } : {}), ...(h ? { h } : {}), ...(h && r.avisa ? { a: 1 } : {}) })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
   function desempaca(t) {
     const m = [String(t), String(t).replace(/\s+/g, '')].map(x => x.match(/ENTRENA1\.([\w-]+)\.([0-9a-z]+)/)).find(x => x && suma(x[1]) === x[2]); if (!m) return null; // el segundo intento es por si el correo partió el renglón
-    try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = a.map(renglon).filter(Boolean).slice(0, 30); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length, dias: dias(d.d) } : null; } catch (_) { return null; }
+    try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = arregla(a.map(renglon).filter(Boolean).slice(0, 30)), h = hora(d.h); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length, dias: dias(d.d), hora: h, avisa: !!(h && d.a) } : null; } catch (_) { return null; }
   }
 
   /* ---------- Niveles: sube con dos entrenamientos seguidos con todas las series ---------- */
@@ -178,6 +223,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel, nivelDe, NOMBRE, letra, tramos, tramoDe, arregla, une, separa, mueve, quita, sigue, antes, donde, renglones, hora, horaTxt };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);
