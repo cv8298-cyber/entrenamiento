@@ -223,6 +223,9 @@
   const hora = h => { const m = /^(\d{1,2}):(\d{2})$/.exec(typeof h === 'string' ? h : ''); return m && +m[1] < 24 && +m[2] < 60 ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
   const horaTxt = h => { h = hora(h); if (!h) return ''; const n = +h.slice(0, 2); return (n % 12 || 12) + h.slice(2) + (n < 12 ? ' a.m.' : ' p.m.'); };
   const empaca = r => { const d = dias(r.dias), h = hora(r.hora), c = b64.de(JSON.stringify({ n: r.nombre, i: r.items, ...(d.length ? { d } : {}), ...(h ? { h } : {}), ...(h && r.avisa ? { a: 1 } : {}) })); return 'Rutina «' + r.nombre + '» para Entrenamiento\nENTRENA1.' + c + '.' + suma(c); };
+  /* Todo lo del aparato en un solo texto, para cambiar de página o de teléfono. */
+  const empacaTodo = e => { const c = b64.de(JSON.stringify(e)); return 'Todo mi Entrenamiento\nENTRENATODO1.' + c + '.' + suma(c); };
+  function traeTodo(t) { const m = String(t).replace(/\s+/g, '').match(/ENTRENATODO1\.([\w-]+)\.([0-9a-z]+)/); if (!m || suma(m[1]) !== m[2]) return null; try { const e = JSON.parse(b64.a(m[1])); return e && typeof e === 'object' && !Array.isArray(e) ? e : null; } catch (_) { return null; } }
   function desempaca(t) {
     const m = [String(t), String(t).replace(/\s+/g, '')].map(x => x.match(/ENTRENA1\.([\w-]+)\.([0-9a-z]+)/)).find(x => x && suma(x[1]) === x[2]); if (!m) return null; // el segundo intento es por si el correo partió el renglón
     try { const d = JSON.parse(b64.a(m[1])), a = Array.isArray(d.i) ? d.i : [], items = arregla(a.map(renglon).filter(Boolean).slice(0, 30)), h = hora(d.h); return items.length ? { nombre: String(d.n || 'Rutina').slice(0, 60), items, faltan: a.length - items.length, dias: dias(d.d), hora: h, avisa: !!(h && d.a) } : null; } catch (_) { return null; }
@@ -239,6 +242,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel, nivelDe, NOMBRE, letra, tramos, tramoDe, arregla, une, lleva, agrega, fija, esCal, separa, mueve, quita, sigue, antes, donde, renglones, hora, horaTxt };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, empacaTodo, traeTodo, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel, nivelDe, NOMBRE, letra, tramos, tramoDe, arregla, une, lleva, agrega, fija, esCal, separa, mueve, quita, sigue, antes, donde, renglones, hora, horaTxt };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);
