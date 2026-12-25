@@ -33,7 +33,7 @@
   const descanso = i => i.descanso === undefined ? DESCANSO : i.descanso;
   const trabajo = i => POR[i.id].seg ? cuanto(i) * (POR[i.id].lado ? 2 : 1) : cuanto(i) * 3 * (POR[i.id].lado ? 2 : 1);
   /* ---------- Bloques: ejercicios seguidos con el mismo número en `bloque`. Comparten vueltas (series) y descanso. ---------- */
-  const NOMBRE = n => n === 2 ? 'Superserie' : n === 3 ? 'Triserie' : 'Circuito', letra = k => k < 26 ? String.fromCharCode(65 + k) : 'Z' + (k - 25);
+  const NOMBRE = n => n === 2 ? 'Superserie' : n === 3 ? 'Triserie' : n === 4 ? 'Cuatriserie' : 'Circuito', letra = k => k < 26 ? String.fromCharCode(65 + k) : 'Z' + (k - 25);
   /* Tramos de la rutina: [{ini, n}]; n = 1 es un ejercicio suelto. */
   function tramos(items) { const o = []; items.forEach((i, k) => { const u = o[o.length - 1]; if (k && i.bloque && items[k - 1].bloque === i.bloque) u.n++; else o.push({ ini: k, n: 1 }); }); return o; }
   const tramoDe = (items, k) => tramos(items).find(t => k >= t.ini && k < t.ini + t.n);
@@ -46,7 +46,10 @@
     return items;
   }
   const guardaPrevio = i => { if (!i.bloque) i.previo = [i.series, i.descanso === undefined ? null : i.descanso]; };
-  function une(items, k) { // une el ejercicio k (o su bloque) con el siguiente (o su bloque)
+  /* El calentamiento va siempre primero y solo: no se mueve, no entra en bloques y nada queda arriba de él. */
+  const esCal = i => !!i && !!POR[i.id] && POR[i.id].zona === 'Calentamiento', nCal = items => { let n = 0; while (esCal(items[n])) n++; return n; };
+  function fija(items) { const c = items.filter(esCal); if (!c.length || (nCal(items) === c.length && !c.some(i => i.bloque))) return items; c.forEach(suelta); items.splice(0, items.length, ...c, ...items.filter(i => !esCal(i))); return arregla(items); }
+  function une(items, k) { if (esCal(items[k]) || esCal(items[k + 1])) return items; // une el ejercicio k (o su bloque) con el siguiente (o su bloque)
     const a = tramoDe(items, k), c = tramoDe(items, k + 1); if (!a || !c || a === c || a.ini === c.ini) return items; const id = Math.max(0, ...items.map(i => i.bloque || 0)) + 1, g = items.slice(a.ini, c.ini + c.n), s = g[0].series, d = descanso(g[0]);
     g.forEach(i => { guardaPrevio(i); i.bloque = id; i.series = s; i.descanso = d; }); return arregla(items);
   }
@@ -54,9 +57,22 @@
     const t = tramoDe(items, k); if (!t || k + 1 >= t.ini + t.n) return items; const id = Math.max(...items.map(i => i.bloque || 0)) + 1; for (let j = k + 1; j < t.ini + t.n; j++) items[j].bloque = id; return arregla(items);
   }
   function mueve(items, k, d) { // dentro del bloque cambia de lugar; al salir pasa completo al otro lado de lo que sigue
-    const j = k + d; if (j < 0 || j >= items.length) return items; const b = items[k].bloque;
+    const j = k + d; if (j < 0 || j >= items.length || esCal(items[k]) !== esCal(items[j])) return items; const b = items[k].bloque; // 96: el calentamiento cambia de lugar sólo entre calentamientos
     if (b && items[j].bloque === b) { [items[k], items[j]] = [items[j], items[k]]; return arregla(items); }
     const t = tramoDe(items, j), x = suelta(items.splice(k, 1)[0]); items.splice(d > 0 ? j - 1 + t.n : t.ini, 0, x); return arregla(items);
+  }
+  /* Arrastrar: lleva n ejercicios desde k al hueco j (0 = antes del primero). `b` es el bloque donde cae; 0 = fuera de bloques. Un bloque completo nunca parte a otro. */
+  function lleva(items, k, n, j, b) {
+    if (k < 0 || n < 1 || k + n > items.length || j < 0 || j > items.length) return items; const c = nCal(items); if (esCal(items[k])) { if (n > 1 || k >= c) return items; b = 0; j = Math.min(j, c); } else j = Math.max(j, c); const g = items.slice(k, k + n), x = g[0], propio = n === 1 && b && x.bloque === b;
+    if (n > 1) b = 0; if (!propio && !b) { const t = j < items.length && tramoDe(items, j); if (t && t.ini < j && !(t.ini === k && t.n === n)) j = j - t.ini < t.n / 2 ? t.ini : t.ini + t.n; }
+    if (j >= k && j <= k + n && !(n === 1 && !propio && (x.bloque || b))) return items;
+    if (n === 1 && !propio) { const d = b && items.find((i, q) => q !== k && i.bloque === b); if (b && !d) return items; suelta(x); if (d) { guardaPrevio(x); x.bloque = b; x.series = d.series; x.descanso = descanso(d); } }
+    items.splice(k, n); items.splice(j > k ? Math.max(k, j - n) : j, 0, ...g); return arregla(items);
+  }
+  /* El calentamiento entra hasta arriba, después del calentamiento que ya esté. */
+  function agrega(items, i) {
+    if (!esCal(i)) { items.push(i); return items.length - 1; } const j = nCal(fija(items));
+    items.splice(j, 0, i); return j;
   }
   const quita = (items, k) => { items.splice(k, 1); return arregla(items); };
   /* Orden al entrenar. Suelto: todas sus series. Bloque: una serie de cada uno y se repite. `pausa` es el descanso antes de lo que sigue; dentro de una vuelta no hay. */
@@ -223,6 +239,6 @@
     }
     return { niveles: n, rachas: k, subio };
   }
-  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel, nivelDe, NOMBRE, letra, tramos, tramoDe, arregla, une, separa, mueve, quita, sigue, antes, donde, renglones, hora, horaTxt };
+  const api = { FAMILIAS, ZONAS, NIVELES, EQUIPO, EQ, CAT, POR, familia, meta, cuanto, descanso, minutos, segundos, puede, armar, otro, recuerda, entender, equipoFinal, empaca, desempaca, renglon, limpia, progresar, lista, DESCANSO, MUSCULOS, TIPOS, dias, delNivel, nivelDe, NOMBRE, letra, tramos, tramoDe, arregla, une, lleva, agrega, fija, esCal, separa, mueve, quita, sigue, antes, donde, renglones, hora, horaTxt };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Reglas = api;
 })(typeof window === 'object' ? window : globalThis);

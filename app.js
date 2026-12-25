@@ -32,25 +32,34 @@
   const bib0 = () => ({ q: '', zona: '', equipo: '', nivel: 0, mus: '', esc: 0, tipos: [] });
   let local = null; if (!puente) { try { local = JSON.parse(localStorage.getItem(CLAVE + (MAC ? '-mac' : ''))); } catch (_) { local = null; } }
   let E = sano(puente ? window.ESTADO84 : local);
-  const ui = { pant: 'rutina', sel: 0, det: false, opciones: false, texto: '', dice: '', no: false, aviso: '', fam: 'Empuje', niv: 0, kg: {}, fin: null, base: null, guardar: null, bib: bib0(), info: null, nmus: '', dest: '', elige: null, va: null, pip: 0, traer: null, dicho: '', ver: 60, error: puente && window.ERROR84 || '' };
+  const ui = { pant: 'rutina', sel: 0, det: false, opciones: false, texto: '', dice: '', no: false, aviso: '', fam: 'Empuje', niv: 0, kg: {}, fin: null, base: null, guardar: null, bib: bib0(), info: null, nmus: '', dest: '', elige: null, sale: null, va: null, pip: 0, traer: null, dicho: '', ver: 60, error: puente && window.ERROR84 || '' };
   function guarda() {
     if (puente) { puente.postMessage({ tipo: 'guardar', estado: JSON.stringify(E) }); return; }
     try { localStorage.setItem(CLAVE + (MAC ? '-mac' : ''), JSON.stringify(E)); ui.error = ''; } catch (_) { ui.error = 'No se pudo guardar en este aparato.'; }
   }
   const arma = () => R.armar(E.pide, E.niveles, E.memoria);
-  const pon = a => { E.rutina = a.items; E.dia = hoy(); E.hecha = { zonas: E.pide.zonas, sin: E.pide.sin, grupos: E.pide.grupos }; ui.aviso = a.aviso; ui.sel = 0; ui.guardar = null; };
+  const pon = a => { E.rutina = R.fija(a.items); E.dia = hoy(); E.hecha = { zonas: E.pide.zonas, sin: E.pide.sin, grupos: E.pide.grupos }; ui.aviso = a.aviso; ui.sel = 0; ui.guardar = null; };
   const nueva = () => pon(arma());
   const anota = () => { if (E.rutina.length) E.memoria = R.recuerda(E.memoria, E.rutina); }; // para que la siguiente sea distinta
   /* Rutina del día: la que tiene marcado el día de hoy. Si no hay, se arma sola como siempre. */
   const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], diaSem = () => (new Date().getDay() + 6) % 7 + 1, hoyHecha = id => E.historial.some(h => h && h.mia === id && h.dia === hoy());
   const tocan = () => E.mias.filter(m => m.items.length && (m.dias || []).includes(diaSem()));
-  const ponMia = m => { E.rutina = JSON.parse(JSON.stringify(m.items)); E.dia = hoy(); E.hecha = { zonas: [...new Set(m.items.map(i => R.POR[i.id].zona))], nombre: m.nombre, mia: m.id }; ui.aviso = ''; ui.sel = 0; ui.guardar = null; };
+  const ponMia = m => { E.rutina = R.fija(copiaDe(m.items)); E.dia = hoy(); E.hecha = { zonas: [...new Set(m.items.map(i => R.POR[i.id].zona))], nombre: m.nombre, mia: m.id }; ui.aviso = ''; ui.sel = 0; ui.guardar = null; };
   const inicia = () => { const m = tocan().find(x => !hoyHecha(x.id)); if (m) ponMia(m); else nueva(); };
   const otroDia = vacia => { if (E.sesion || (E.dia === hoy() && !(vacia && !E.rutina.length))) return false; anota(); inicia(); return true; };
   /* Después de cambiar una rutina o sus días: lo que se ve hoy queda al corriente. `id` es la que acaba de recibir el día. */
   function refrescaHoy(id) { const ve = E.hecha && E.hecha.mia, m = ve && E.mias.find(x => x.id === ve); if (ve) { if (m && tocan().includes(m)) ponMia(m); else inicia(); } else if (id && !hoyHecha(id)) { const n = tocan().find(x => x.id === id); if (n) ponMia(n); } }
   /* Un borrador vacío o igual a la rutina guardada no es un borrador: no se queda colgado. */
-  function sueltaB() { const b = E.borrador; if (!b) return; const m = b.id && E.mias.find(x => x.id === b.id), j = r => JSON.stringify([(r.nombre || '').trim(), r.items, R.dias(r.dias), R.hora(r.hora), !!r.avisa]); if (b.items.length && !(m && j(m) === j(b))) return; E.borrador = null; guarda(); }
+  /* 96: con cambios sin guardar no se sale del editor, ni se abre otra rutina, sin decidir ahí mismo. */
+  const nomB = () => { const b = E.borrador, m = b.id && E.mias.find(x => x.id === b.id); return b.nombre.trim() || (m ? m.nombre : 'Rutina nueva sin nombre'); };
+  const cambio = () => { const b = E.borrador, m = b && b.id && E.mias.find(x => x.id === b.id), j = r => JSON.stringify([(r.nombre || '').trim(), R.fija(copiaDe(r.items)), R.dias(r.dias), R.hora(r.hora), !!r.avisa]); return !!b && (m ? j(m) !== j(b) : !!(b.items.length || b.nombre.trim() || R.dias(b.dias).length || R.hora(b.hora))); };
+  const pideSalir = (a, v) => { if (!cambio()) return false; ui.sale = { a, v }; ui.info = null; ui.elige = null; return true; };
+  const sigueA = s => { if (s.a === 'abre') window.Entrenamiento84.abre(s.v); else if (s.a !== 'mias') ACC[s.a](s.v); };
+  function saleUI() {
+    if (!ui.sale || !E.borrador) return ''; const n = E.borrador.items.length;
+    return `<div class="velo" data-a="saleC"><aside class="hoja sale" role="alertdialog" aria-label="¿Guardar o descartar?"><div><h2>¿Guardar o descartar?</h2><p>«${X(nomB())}» tiene cambios sin guardar.${n ? '' : ' Para guardarla agrega al menos un ejercicio.'}</p></div><div class="dosb"><button class="b" data-a="saleD">Descartar</button><button class="b p" id="saleG" data-a="saleG" ${n ? '' : 'disabled'}>Guardar</button></div><button class="b" data-a="saleN">Seguir editando</button></aside></div>`;
+  }
+  function sueltaB() { const b = E.borrador; if (!b) return; const m = b.id && E.mias.find(x => x.id === b.id), j = r => JSON.stringify([(r.nombre || '').trim(), R.fija(copiaDe(r.items)), R.dias(r.dias), R.hora(r.hora), !!r.avisa]); if (b.items.length && !(m && j(m) === j(b))) return; E.borrador = null; guarda(); }
   otroDia(true);
 
   /* ---------- Piezas ---------- */
@@ -94,12 +103,13 @@
   const elige = (h, id, ops, v, t) => `<select data-h="${h}" data-id="${id}" id="h-${h}-${id}" aria-label="${t}">${ops.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   function horaUI(r, id) {
     const h = R.hora(r.hora), n = h ? +h.slice(0, 2) : -1, falta = !h ? '' : r.avisa && !(r.dias || []).length ? 'Marca los días para que suene.' : r.avisa && !MAC ? 'Suena en tu Mac, si la rutina está ahí. Aquí no suena.' : '';
-    return `<div class="hora"><span>Hora</span><div class="reloj">${elige('h', id, [['', 'Sin hora']].concat([...Array(12)].map((_, k) => [k + 1, k + 1])), h ? n % 12 || 12 : '', 'Hora')}${h ? '<b>:</b>' + elige('m', id, [...Array(60)].map((_, k) => [k, String(k).padStart(2, '0')]), +h.slice(3), 'Minutos') + elige('t', id, [[0, 'a.m.'], [1, 'p.m.']], n < 12 ? 0 : 1, 'a.m. o p.m.') : ''}</div><button type="button" class="avisa" role="switch" data-a="avisa" data-id="${id}" aria-checked="${!!(h && r.avisa)}" ${h ? '' : 'disabled'}><i aria-hidden="true"></i>Avisarme</button>${falta ? `<em>${falta}</em>` : ''}</div>`;
+    return `<div class="hora"><span>Hora</span><div class="reloj">${elige('h', id, [['', 'Sin hora']].concat([...Array(12)].map((_, k) => [k + 1, k + 1])), h ? n % 12 || 12 : '', 'Hora')}${h ? '<b>:</b>' + elige('m', id, [...new Set([0, 15, 30, 45, +h.slice(3)])].sort((a, b) => a - b).map(k => [k, String(k).padStart(2, '0')]), +h.slice(3), 'Minutos') + elige('t', id, [[0, 'a.m.'], [1, 'p.m.']], n < 12 ? 0 : 1, 'a.m. o p.m.') : ''}</div><button type="button" class="avisa" role="switch" data-a="avisa" data-id="${id}" aria-checked="${!!(h && r.avisa)}" ${h ? '' : 'disabled'}><i aria-hidden="true"></i>Avisarme</button>${falta ? `<em>${falta}</em>` : ''}</div>`;
   }
-  /* Al elegir la hora por primera vez queda en punto y con «Avisarme» encendido; se ve ahí mismo y se puede apagar. */
+  /* Al elegir la hora por primera vez queda en punto, p.m. y con «Avisarme» encendido; se ve ahí mismo y se puede cambiar.
+     Los minutos van de 15 en 15; una hora guardada antes con otros minutos se respeta hasta que se cambia. */
   function ponHora(t) {
-    const r = t.dataset.id ? mia(t.dataset.id) : E.borrador; if (!r) return; const a = R.hora(r.hora), k = t.dataset.h, v = t.value; let h = a ? +a.slice(0, 2) : 0, m = a ? +a.slice(3) : 0, tarde = h >= 12; h = h % 12;
-    if (k === 'h') { if (!v) { conHora(r, {}); guarda(); return; } h = +v % 12; } else if (k === 'm') m = +v; else tarde = v === '1';
+    const r = t.dataset.id ? mia(t.dataset.id) : E.borrador; if (!r) return; const a = R.hora(r.hora), k = t.dataset.h, v = t.value; let h = a ? +a.slice(0, 2) : 0, m = a ? +a.slice(3) : 0, tarde = a ? h >= 12 : true; h = h % 12;
+    if (k === 'h') { if (!v) { conHora(r, {}); guarda(); return; } h = +v % 12; } else if (k === 'm') m = +v; else tarde = v === '1'; m -= m % 15;
     conHora(r, { hora: String(h + (tarde ? 12 : 0)).padStart(2, '0') + ':' + String(m).padStart(2, '0'), avisa: a ? r.avisa : true }); ui.dicho = ''; guarda();
   }
   function vRutina() {
@@ -135,7 +145,7 @@
       : `<h1>${e.nombre}</h1><p class="donde">${R.donde(s.items, s.i, s.s)}</p><div class="enorme" ${s.fase === 'tiempo' ? 'id="reloj" role="timer"' : ''}>${s.fase === 'tiempo' ? reloj(s.fin - Date.now()) : que}</div>${s.fase === 'tiempo' ? resto(s) : `<p class="corre">Tiempo de esta serie: <b id="corre">${va(s)}</b></p>`}${e.lado ? '<p><b>Por lado:</b> primero uno y luego el otro.</p>' : ''}<p>${e.clave}</p>${pesoUI(e)}<div class="acc">${e.seg && s.fase === 'serie' ? `<button class="b p" data-a="cuenta">Empezar ${R.cuanto(it)} s</button>` : '<button class="b p" data-a="lista">Serie lista</button>'}<div class="dos atras">${ant}<button class="liga" data-a="incompleta">No la completé</button></div></div>`;
     return `<section class="pant"><header class="barra"><button class="b" data-a="salir">Salir</button><div class="tramos" aria-hidden="true">${tramos}</div></header><div class="ent"><div class="escena">${fig(e.id)}${ui.va ? `<p class="va" id="va" role="status">${X(ui.va.txt)}</p>` : ''}</div><div class="lado">${pares(e.id)}${lado}</div></div></section>`;
   }
-  function empezar(items, nombre, mia) { items.forEach(i => { if (i.kg) ui.kg[i.id] = i.kg; }); E.sesion = { id: nuevoId(), nombre: nombre || undefined, ...(mia ? { mia } : {}), items: items.map(i => ({ ...i })), i: 0, s: 0, fase: 'serie', fin: 0, desde: Date.now(), hist: [], inicio: Date.now(), hechas: items.map(() => ({ listas: 0, intentadas: 0 })) }; ui.pant = 'entrenando'; ui.dicho = ''; ui.va = null; }
+  function empezar(items, nombre, mia) { items = R.fija(copiaDe(items)); items.forEach(i => { if (i.kg) ui.kg[i.id] = i.kg; }); E.sesion = { id: nuevoId(), nombre: nombre || undefined, ...(mia ? { mia } : {}), items: items.map(i => ({ ...i })), i: 0, s: 0, fase: 'serie', fin: 0, desde: Date.now(), hist: [], inicio: Date.now(), hechas: items.map(() => ({ listas: 0, intentadas: 0 })) }; ui.pant = 'entrenando'; ui.dicho = ''; ui.va = null; }
   const cronometra = (s, fase, seg) => { s.fase = fase; s.largo = seg * 1000; s.fin = Date.now() + s.largo; ui.pip = 0; };
   /* Al acabar el descanso sigue solo: la serie por repeticiones queda lista y la de segundos arranca su cuenta. */
   function arranca() {
@@ -195,7 +205,7 @@
   }
   function suma(id) {
     let d = destDe(ui.dest); if (!d) { ui.elige = id; ui.info = null; return; } if (d.k === 'hoy' && otroDia()) d = destDe('hoy');
-    ui.dicho = ''; ui.info = null; if (d.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const i = { id, series: R.POR[id].series }; if (E.pesos[id] && d.k !== 'hoy') i.kg = E.pesos[id].kg; d.items.push(i); guarda();
+    ui.dicho = ''; ui.info = null; if (d.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const i = { id, series: R.POR[id].series }; if (E.pesos[id] && d.k !== 'hoy') i.kg = E.pesos[id].kg; R.agrega(d.items, i); guarda();
   }
   function vNiveles() {
     const f = ui.fam, l = R.familia(f), n = E.niveles[f]; if (ui.niv) return vNivel(l[ui.niv - 1], l, n);
@@ -220,7 +230,7 @@
   function vMias() {
     return `<section class="pant"><header class="cab"><div><h1>Mis rutinas</h1><p class="sub">${E.mias.length ? E.mias.length + (E.mias.length === 1 ? ' guardada' : ' guardadas') + ' en este aparato' : 'Arma una a tu gusto o guarda una automática.'}</p></div><div class="bot"><button class="b" data-a="biblioteca">Ver ejercicios</button><button class="b" data-a="traer">Traer rutina</button><button class="b p si" data-a="nuevaR">Nueva rutina</button>${volver}</div></header>
       ${ui.traer !== null ? traerUI() : ''}${dichoUI()}
-      ${E.borrador ? `<div class="nota"><span><b>Tienes una rutina sin guardar.</b> ${X(E.borrador.nombre || 'Sin nombre')} · ${E.borrador.items.length} ${E.borrador.items.length === 1 ? 'ejercicio' : 'ejercicios'}</span><button class="b p" data-a="seguirR">Seguir</button><button class="b" data-a="tirarR" data-seguro="¿Descartar cambios? Toca otra vez">Descartar</button></div>` : ''}
+      ${E.borrador ? `<div class="nota"><span><b>Dejaste a medias «${X(nomB())}».</b> ${E.borrador.items.length} ${E.borrador.items.length === 1 ? 'ejercicio' : 'ejercicios'}</span><button class="b p" data-a="seguirR">Seguir</button><button class="b" data-a="tirarR" data-seguro="¿Descartar cambios? Toca otra vez">Descartar</button></div>` : ''}
       <div class="lista">${E.mias.map(m => `<article class="mia"><div class="mfigs">${m.items.slice(0, 4).map(i => fig(i.id, 'ini')).join('')}</div><div class="mtxt"><h2>${X(m.nombre)}</h2><p class="sub">${X(zonasDe(m.items))}</p><p class="sub">${resumen(m.items)}</p>${diasUI(m.dias, m.id)}${horaUI(m, m.id)}</div><div class="macc"><button class="b p si" data-a="empezarR" data-v="${m.id}" data-seguro="Se pierde la anterior: toca otra vez" ${m.items.length ? '' : 'disabled'}>Empezar</button><button class="b" data-a="editarR" data-v="${m.id}">Editar</button><button class="b" data-a="duplicarR" data-v="${m.id}">Duplicar</button><button class="b" data-a="enviarR" data-v="${m.id}">Copiar para otro aparato</button><button class="b" data-a="borrarR" data-v="${m.id}" data-seguro="¿Borrar? Toca otra vez">Borrar</button></div></article>`).join('') || `<div class="vacio"><p>Aún no tienes rutinas propias.</p><button class="b p si" data-a="nuevaR">Crear la primera</button></div>`}</div></section>`;
   }
   function traerUI() {
@@ -229,18 +239,19 @@
       ${d ? `${igual ? `<button class="b" data-a="traerOk" data-v="cambia">Reemplazar «${X(igual.nombre)}»</button>` : ''}<button class="b p" data-a="traerOk">${igual ? 'Guardar como otra' : 'Guardar'}</button>` : `<textarea id="pega" rows="2" aria-label="Pega aquí la rutina" placeholder="Pega aquí el texto de la rutina">${X(t.t)}</textarea>${navigator.clipboard && navigator.clipboard.readText && !puente ? '<button class="b p" data-a="pegar">Pegar</button>' : ''}`}<button class="b" data-a="noTraer">Cancelar</button></div>`;
   }
   const campo = (k, c, t, v, u) => `<div class="campo"><span>${t}</span><div><button data-a="ed" data-k="${k}" data-c="${c}" data-v="-1" aria-label="Menos ${t.toLowerCase()}">−</button><input id="e-${c}-${k}" inputmode="decimal" data-ed="${c}" data-k="${k}" value="${v}" aria-label="${t}"><button data-a="ed" data-k="${k}" data-c="${c}" data-v="1" aria-label="Más ${t.toLowerCase()}">+</button></div>${u ? `<em>${u}</em>` : ''}</div>`;
-  const ancho = () => innerWidth >= 1000;
+  const ancho = () => innerWidth >= 1000, ASA = '<i class="asa" title="Arrastra para cambiar el orden" aria-hidden="true"></i>';
   /* Un ejercicio del editor; dentro de un bloque lleva letra y sus vueltas y descanso están en el encabezado del bloque. */
   function renUI(l, k, t) {
-    const i = l[k], e = R.POR[i.id], b = t.n > 1; return `<article class="ren"><div class="rcab"><button class="rfig" data-a="info" data-v="${e.id}" aria-label="Ver ${X(e.nombre)}">${fig(e.id, 'ini')}</button><span><span class="nom">${b ? R.letra(k - t.ini) : k + 1}. ${e.nombre}</span><span class="fam">${sub(e)}</span></span><div class="rbot"><button data-a="mueve" data-k="${k}" data-v="-1" ${k ? '' : 'disabled'} aria-label="Subir">↑</button><button data-a="mueve" data-k="${k}" data-v="1" ${k < l.length - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button><button data-a="quitaI" data-k="${k}">Quitar</button></div></div>
+    const i = l[k], e = R.POR[i.id], b = t.n > 1, c = R.esCal(i); return `<article class="ren${c ? ' fijo' : ''}" data-k="${k}"><div class="rcab">${ASA}<button class="rfig" data-a="info" data-v="${e.id}" aria-label="Ver ${X(e.nombre)}">${fig(e.id, 'ini')}</button><span><span class="nom">${b ? R.letra(k - t.ini) : k + 1}. ${e.nombre}</span><span class="fam">${sub(e)}${c ? ' · <b class="prim">siempre arriba</b>' : ''}</span></span><div class="rbot"><button data-a="mueve" data-k="${k}" data-v="-1" ${k && R.esCal(l[k - 1]) === c ? '' : 'disabled'} aria-label="Subir">↑</button><button data-a="mueve" data-k="${k}" data-v="1" ${k < l.length - 1 && R.esCal(l[k + 1]) === c ? '' : 'disabled'} aria-label="Bajar">↓</button><button data-a="quitaI" data-k="${k}">Quitar</button></div></div>
         <div class="campos">${b ? '' : campo(k, 'series', 'Series', i.series)}${campo(k, e.seg ? 'seg' : 'reps', e.seg ? 'Segundos' : 'Repeticiones', R.cuanto(i), e.lado ? 'por lado' : '')}${e.peso ? campo(k, 'kg', 'Peso (kg)', i.kg || 0) : ''}${b ? '' : campo(k, 'descanso', 'Descanso (s)', R.descanso(i))}</div></article>`;
   }
   function ordenUI(l) {
-    const liga = (k, junto) => k < l.length - 1 ? `<div class="union"><button data-a="${junto ? 'separa' : 'une'}" data-k="${k}" aria-label="${junto ? 'Separar' : 'Unir'} ${X(R.POR[l[k].id].nombre)} ${junto ? 'de' : 'con'} ${X(R.POR[l[k + 1].id].nombre)}">${junto ? 'Separar' : 'Unir con el siguiente'}</button></div>` : '';
-    return R.tramos(l).map(t => t.n < 2 ? renUI(l, t.ini, t) + liga(t.ini) : `<section class="bloque" aria-label="${R.NOMBRE(t.n)}"><div class="bcab"><div><h2>${R.NOMBRE(t.n)}</h2><p class="sub">Una serie de cada uno sin descanso; descansas al terminar la vuelta.</p></div><div class="campos">${campo(t.ini, 'series', 'Vueltas', l[t.ini].series)}${campo(t.ini, 'descanso', 'Descanso (s)', R.descanso(l[t.ini]))}</div></div>${[...Array(t.n)].map((_, j) => renUI(l, t.ini + j, t) + (j < t.n - 1 ? liga(t.ini + j, true) : '')).join('')}</section>` + liga(t.ini + t.n - 1)).join('');
+    const T = R.tramos(l), forma = k => { const t = R.tramoDe(l, k), s = R.tramoDe(l, k + 1), a = t.ini && R.tramoDe(l, t.ini - 1); return t.n > 1 || s.n > 1 ? ' · hace ' + R.NOMBRE(t.n + s.n) : a && a.n > 1 ? ' · otra Superserie' : ''; };
+    const liga = (k, junto) => k < l.length - 1 && !R.esCal(l[k]) ? `<div class="union"><button data-a="${junto ? 'separa' : 'une'}" data-k="${k}" aria-label="${junto ? 'Separar' : 'Unir'} ${X(R.POR[l[k].id].nombre)} ${junto ? 'de' : 'con'} ${X(R.POR[l[k + 1].id].nombre)}">${junto ? 'Separar' : 'Unir con el siguiente' + forma(k)}</button></div>` : '';
+    return T.map(t => t.n < 2 ? renUI(l, t.ini, t) + liga(t.ini) : `<section class="bloque" data-k="${t.ini}" data-n="${t.n}" data-b="${l[t.ini].bloque}" aria-label="${R.NOMBRE(t.n)}"><div class="bcab">${ASA}<div class="btit"><h2>${R.NOMBRE(t.n)}</h2><p class="sub">Una serie de cada uno sin descanso; descansas al terminar la vuelta.</p></div><div class="campos">${campo(t.ini, 'series', 'Vueltas', l[t.ini].series)}${campo(t.ini, 'descanso', 'Descanso (s)', R.descanso(l[t.ini]))}</div></div>${[...Array(t.n)].map((_, j) => renUI(l, t.ini + j, t) + (j < t.n - 1 ? liga(t.ini + j, true) : '')).join('')}${liga(t.ini + t.n - 1)}</section>`).join('');
   }
   function vEditor() {
-    const b = E.borrador;
+    const b = E.borrador; R.fija(b.items);
     return `<section class="pant"><header class="cab"><div class="nomR"><label for="nomB">Nombre de la rutina</label><input id="nomB" maxlength="60" value="${X(b.nombre)}" placeholder="Por ejemplo: Pecho del lunes" autocomplete="off" enterkeyhint="done"><div class="cuando"><span>Días</span>${diasUI(b.dias, '')}</div>${horaUI(b, '')}</div><div class="bot"><button class="b" data-a="mias">Salir</button><button class="b p si" data-a="guardarR" ${b.items.length ? '' : 'disabled'}>Guardar rutina</button>${volver}</div></header>
       ${dichoUI()}<div class="taller ${ancho() ? '' : 'uno'}"><div class="lista" id="orden"><p class="sub">${b.items.length ? resumen(b.items) : 'Todavía no hay ejercicios.'}</p>${ordenUI(b.items)}
         ${ancho() ? '' : '<button class="b p si" data-a="agregar">Agregar ejercicios</button>'}</div>${ancho() ? `<div class="lateral">${bibUI(true)}</div>` : ''}</div></section>`;
@@ -263,9 +274,31 @@
   }
   const agregando = () => ui.pant === 'editor' || (ui.pant === 'biblioteca' && ui.agrega);
   const vBiblioteca = () => `<section class="pant"><header class="cab"><div><h1>${ui.agrega ? 'Agregar ejercicios' : 'Ejercicios'}</h1><p class="sub">${ui.agrega ? `Llevas ${E.borrador.items.length} en «${X(E.borrador.nombre || 'Mi rutina')}»` : 'Toca uno para ver cómo se hace.'}</p></div><div class="bot">${ui.agrega ? '<button class="b p si" data-a="listoB">Listo</button>' : '<button class="b" data-a="mias">Mis rutinas</button>'}${volver}</div></header>${bibUI(ui.agrega)}</section>`;
+  /* 95: animación por internet en «Ver cómo se hace». Vive en memoria mientras la tarjeta está abierta; si algo falla, queda el dibujo. */
+  const ANIMA = (MAC && window.Animaciones95) || {}; let viva = { id: null };
+  const vivaUI = e => !Object.hasOwn(ANIMA, e.id) ? fig(e.id, 'mov', 'grande') : `<div class="viva" id="viva">${fig(e.id, 'mov', 'grande')}<p class="sub" id="credito" aria-live="polite"></p></div>`;
+  function ponViva() {
+    const n = document.getElementById('viva'), c = document.getElementById('credito'); if (!n) return;
+    n.classList.toggle('lista', !!viva.img); if (viva.img && viva.img.parentNode !== n.firstElementChild) n.firstElementChild.append(viva.img);
+    c.textContent = viva.img ? 'Animación: ExerciseDB V1, de AscendAPI.' : viva.falla ? 'No se pudo cargar la animación; se muestra el dibujo.' : 'Cargando la animación…';
+  }
+  function anima() {
+    const id = Object.hasOwn(ANIMA, ui.info || '') ? ui.info : null;
+    if (viva.id !== id) {
+      if (viva.corta) viva.corta.abort(); const v = viva = { id, corta: id ? new AbortController() : null };
+      if (id) {
+        const fin = img => { clearTimeout(reloj); if (viva !== v || v.img || v.falla) return; if (img) v.img = img; else v.falla = true; ponViva(); }, reloj = setTimeout(() => { fin(null); v.corta.abort(); }, 10000);
+        fetch('https://oss.exercisedb.dev/api/v1/exercises/' + ANIMA[id], { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: v.corta.signal }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
+          const u = new URL(j.data.gifUrl); if (j.data.exerciseId !== ANIMA[id] || u.protocol !== 'https:' || !/(^|\.)exercisedb\.dev$/.test(u.hostname)) throw 0;
+          if (viva !== v) return; const g = new Image(); g.referrerPolicy = 'no-referrer'; g.alt = R.POR[id].nombre + ', animación'; g.onload = () => fin(g); g.onerror = () => fin(null); g.src = u.href;
+        }).catch(() => fin(null));
+      }
+    }
+    if (id) ponViva();
+  }
   function infoUI() {
     const e = R.POR[ui.info]; if (!e) return ''; const no = E.memoria.vetados.includes(e.id);
-    return `<div class="velo" data-a="cierraInfo"><aside class="hoja" role="dialog" aria-label="${X(e.nombre)}"><div class="hcab"><div><h2>${e.nombre}</h2><p class="sub">${sub(e)} · ${eqTxt(e)} · ${R.meta(e)}</p></div><button class="b" data-a="cierraInfo">Cerrar</button></div>${fig(e.id, 'mov', 'grande')}${pares(e.id)}<div><b class="t">Cómo se hace</b><ol>${e.pasos.map(x => `<li>${x}</li>`).join('')}</ol></div><p>${e.clave}</p><div class="dosb">${agregando() ? `<button class="b p" data-a="mete" data-v="${e.id}">Agregar</button>` : `<button class="b p" data-a="suma" data-v="${e.id}">Agregar a rutina</button>`}<button class="b" data-a="gusto" data-v="${e.id}">${no ? 'Volver a activar' : 'No me gusta'}</button></div></aside></div>`;
+    return `<div class="velo" data-a="cierraInfo"><aside class="hoja" role="dialog" aria-label="${X(e.nombre)}"><div class="hcab"><div><h2>${e.nombre}</h2><p class="sub">${sub(e)} · ${eqTxt(e)} · ${R.meta(e)}</p></div><button class="b" data-a="cierraInfo">Cerrar</button></div>${vivaUI(e)}${pares(e.id)}<div><b class="t">Cómo se hace</b><ol>${e.pasos.map(x => `<li>${x}</li>`).join('')}</ol></div><p>${e.clave}</p><div class="dosb">${agregando() ? `<button class="b p" data-a="mete" data-v="${e.id}">Agregar</button>` : `<button class="b p" data-a="suma" data-v="${e.id}">Agregar a rutina</button>`}<button class="b" data-a="gusto" data-v="${e.id}">${no ? 'Volver a activar' : 'No me gusta'}</button></div></aside></div>`;
   }
 
   /* ---------- Acciones ---------- */
@@ -300,7 +333,7 @@
   const enLugar = (i, id) => ({ id, series: i.series, ...(i.bloque ? { descanso: i.descanso, bloque: i.bloque, ...(i.previo ? { previo: i.previo } : {}) } : {}) }); // cambiar un ejercicio no deshace su bloque
   function cambia(k) { const i = E.rutina[k], n = R.otro(E.rutina, k, E.pide, E.niveles, E.memoria); ui.aviso = ''; ui.dicho = ''; if (!n) return null; const t = Math.max(0, ...Object.values(E.memoria.usos)) + 1; E.memoria = { ...E.memoria, usos: { ...E.memoria.usos, [i.id]: t } }; E.rutina = E.rutina.map((x, j) => j === k ? enLugar(i, n.id) : x); return n; }
   const ACC = {
-    niveles() { ui.pant = 'niveles'; ui.niv = 0; ui.dicho = ''; }, rutina() { ui.pant = 'rutina'; ui.det = false; ui.dicho = ''; ui.traer = null; if (otroDia()) guarda(); }, ponHoy(v) { const m = mia(v); if (!m) return; ponMia(m); ui.dicho = ''; ui.dice = ''; ui.texto = ''; ui.no = false; guarda(); },
+    niveles() { ui.pant = 'niveles'; ui.niv = 0; ui.dicho = ''; }, rutina() { if (agregando() && pideSalir('rutina')) return; ui.pant = 'rutina'; ui.det = false; ui.dicho = ''; ui.traer = null; if (otroDia()) guarda(); }, ponHoy(v) { const m = mia(v); if (!m) return; ponMia(m); ui.dicho = ''; ui.dice = ''; ui.texto = ''; ui.no = false; guarda(); },
     empezar() { if (!E.rutina.length) return; if (E.sesion && !confirma('empezar')) return; empezar(E.rutina, E.hecha && E.hecha.nombre, E.hecha && E.hecha.mia); guarda(); despierta(); },
     continuar() { ui.pant = 'entrenando'; if (E.sesion.fase === 'descanso' && E.sesion.fin < Date.now()) E.sesion.fase = 'serie'; E.sesion.desde = Date.now(); ui.va = null; despierta(); }, descartar() { if (!confirma('descartar')) return; E.sesion = null; guarda(); },
     salir() { if (E.sesion.fase === 'tiempo') E.sesion.fase = 'serie'; ui.pant = 'rutina'; ui.dicho = ''; guarda(); duerme(); },
@@ -312,11 +345,12 @@
     otro(v) { const k = +v, n = cambia(k); if (n) ui.sel = k; else ui.aviso = 'No hay otro ejercicio de ' + R.POR[E.rutina[k].id].zona.toLowerCase() + ' con tu equipo.'; guarda(); },
     vetar(v) { const k = +v, e = R.POR[E.rutina[k].id]; veta(e.id, true); const n = cambia(k); if (!n) { R.quita(E.rutina, k); ui.sel = 0; ui.det = false; } ui.dicho = `«${e.nombre}» ya no saldrá. Lo reactivas en Opciones › No me gusta.`; guarda(); },
     guardar() { ui.guardar = E.hecha && E.hecha.nombre || cabeza(); }, noGuardar() { ui.guardar = null; },
-    mias() { ui.pant = 'mias'; ui.dicho = ''; ui.traer = null; ui.info = null; }, biblioteca() { ui.pant = 'biblioteca'; ui.agrega = false; ui.dicho = ''; ui.bib = bib0(); },
-    nuevaR() { if (!E.borrador || E.borrador.items.length === 0) E.borrador = { id: null, nombre: '', items: [] }; else if (!confirma('nuevaR')) { ui.dicho = 'Tienes una rutina sin guardar. Toca otra vez «Nueva rutina» para descartarla, o «Seguir» para terminarla.'; return; } else E.borrador = { id: null, nombre: '', items: [] }; ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
+    saleG() { const s = ui.sale; if (!s || !E.borrador.items.length) return; ui.sale = null; ACC.guardarR(); sigueA(s); }, saleD() { const s = ui.sale; if (!s) return; ui.sale = null; E.borrador = null; ui.pant = 'mias'; ui.dicho = ''; guarda(); sigueA(s); }, saleC() { ui.sale = null; }, saleN() { ui.sale = null; if (!agregando()) ACC.seguirR(); },
+    mias() { if (agregando() && pideSalir('mias')) return; ui.pant = 'mias'; ui.dicho = ''; ui.traer = null; ui.info = null; }, biblioteca() { ui.pant = 'biblioteca'; ui.agrega = false; ui.dicho = ''; ui.bib = bib0(); },
+    nuevaR() { if (pideSalir('nuevaR')) return; E.borrador = { id: null, nombre: '', items: [] }; ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
     seguirR() { ui.pant = 'editor'; ui.dicho = ''; ui.bib = bib0(); }, tirarR() { if (!confirma('tirarR')) return; E.borrador = null; ui.dicho = ''; guarda(); },
     dia(v, b) { const r = b.dataset.id ? mia(b.dataset.id) : E.borrador, d = +v; if (!r) return; const a = r.dias || [], pone = !a.includes(d); conDias(r, pone ? [...a, d] : a.filter(x => x !== d)); if (b.dataset.id) { ui.dicho = ''; if (d === diaSem()) refrescaHoy(pone ? r.id : ''); } guarda(); },
-    editarR(v) { const m = mia(v); if (E.borrador && E.borrador.id !== v && E.borrador.items.length) { ui.dicho = 'Primero guarda o descarta la rutina que dejaste a medias.'; return; } if (!E.borrador || E.borrador.id !== v) E.borrador = conHora(conDias({ id: m.id, nombre: m.nombre, items: copiaDe(m.items) }, m.dias), m); ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
+    editarR(v) { const m = mia(v); if (E.borrador && E.borrador.id !== v && pideSalir('editarR', v)) return; if (!E.borrador || E.borrador.id !== v) E.borrador = conHora(conDias({ id: m.id, nombre: m.nombre, items: copiaDe(m.items) }, m.dias), m); ui.bib = bib0(); ui.dicho = ''; ui.pant = 'editor'; guarda(); },
     guardarR() { const b = E.borrador; if (!b.items.length) return; const n = b.nombre.trim() || 'Rutina de ' + zonasDe(b.items).toLowerCase(), m = b.id && mia(b.id), tocaba = !!m && tocan().includes(m); if (m) { m.items = b.items; m.nombre = n === m.nombre ? n : libre(n); m.editada = hoy(); conHora(conDias(m, b.dias), b); } else E.mias.push(conHora(conDias({ id: nuevoId(), nombre: libre(n), items: b.items, creada: hoy() }, b.dias), b)); const g = m || E.mias[E.mias.length - 1]; if (ui.dest === 'bor') ui.dest = g.id; E.borrador = null; refrescaHoy(tocaba ? '' : g.id); ui.pant = 'mias'; ui.dicho = 'Rutina guardada.'; guarda(); },
     duplicarR(v) { const m = mia(v); E.mias.splice(E.mias.indexOf(m) + 1, 0, conHora(conDias({ ...copiaDe(m), id: nuevoId(), nombre: libre(m.nombre), creada: hoy() }, []), {})); // sin días ni hora: así no se duplica la alarma
       ui.dicho = 'Rutina duplicada.'; guarda(); },
@@ -326,7 +360,7 @@
     pegar() { navigator.clipboard.readText().then(t => { if (ui.traer) { leeTraida(t); if (!t.trim()) ui.traer.mal = 'No hay nada copiado.'; pinta(); } }, () => { if (ui.traer) { ui.traer.mal = 'Mantén presionado el recuadro y toca Pegar.'; pinta(); } }); },
     traerOk(v) { const d = ui.traer.r, m = v && E.mias.find(x => x.nombre === d.nombre); const tocaba = !!m && tocan().includes(m); if (m) { m.items = d.items; m.editada = hoy(); if (d.dias.length) m.dias = d.dias; if (d.hora) conHora(m, d); } else E.mias.push(conHora(conDias({ id: nuevoId(), nombre: libre(d.nombre), items: d.items, creada: hoy() }, d.dias), d)); const g = m || E.mias[E.mias.length - 1]; refrescaHoy(tocaba ? '' : g.id); ui.traer = null; ui.dicho = `«${d.nombre}» quedó en Mis rutinas.`; guarda(); },
     agregar() { ui.agrega = true; ui.pant = 'biblioteca'; }, listoB() { ui.pant = 'editor'; }, info(v) { ui.info = v; }, cierraInfo() { ui.info = null; },
-    mete(v) { if (E.borrador.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const e = R.POR[v], i = { id: v, series: e.series }; if (E.pesos[v]) i.kg = E.pesos[v].kg; E.borrador.items.push(i); ui.info = null; guarda(); },
+    mete(v) { if (E.borrador.items.length >= 30) { ui.dicho = 'El máximo son 30 ejercicios por rutina.'; return; } const e = R.POR[v], i = { id: v, series: e.series }; if (E.pesos[v]) i.kg = E.pesos[v].kg; if (R.agrega(E.borrador.items, i) < E.borrador.items.length - 1) ui.sube = 1; ui.info = null; guarda(); },
     gusto(v) { veta(v, !E.memoria.vetados.includes(v)); guarda(); }, quitaI(_, b) { R.quita(E.borrador.items, +b.dataset.k); guarda(); }, une(_, b) { R.une(E.borrador.items, +b.dataset.k); guarda(); }, separa(_, b) { R.separa(E.borrador.items, +b.dataset.k); guarda(); },
     avisa(_, b) { const r = b.dataset.id ? mia(b.dataset.id) : E.borrador; if (!r || !r.hora) return; conHora(r, { hora: r.hora, avisa: !r.avisa }); ui.dicho = ''; guarda(); },
     mueve(v, b) { R.mueve(E.borrador.items, +b.dataset.k, +v); guarda(); },
@@ -345,21 +379,50 @@
     avisar() { const a = E.avisos.find(x => x.id === ui.fin.id); if (a) { a.abierto = true; guarda(); } }
   };
   /* Confirmación con segundo toque, sin ventanas del sistema. */
-  let seguro = null; function confirma(k, v) { v = v || ''; if (seguro && seguro.k === k && seguro.v === v && Date.now() - seguro.t < 5000) { seguro = null; return true; } seguro = { k, v, t: Date.now() }; setTimeout(() => { if (seguro && Date.now() - seguro.t >= 5000) { if (seguro.k === 'nuevaR') ui.dicho = ''; seguro = null; pinta(); } }, 5050); return false; }
+  let seguro = null; function confirma(k, v) { v = v || ''; if (seguro && seguro.k === k && seguro.v === v && Date.now() - seguro.t < 5000) { seguro = null; return true; } seguro = { k, v, t: Date.now() }; setTimeout(() => { if (seguro && Date.now() - seguro.t >= 5000) { seguro = null; pinta(); } }, 5050); return false; }
 
   const RUEDAS = ['.tarjetas', '.nivs', '.det', '.cuerpo', '.lista', '.res', '.hoja', '.datos', '.nivel', '.taller', '.op'];
   function pinta() {
     const f = document.activeElement, foco = f && f.id && 'selectionStart' in f ? [f.id, f.selectionStart, f.selectionEnd] : null, top = RUEDAS.map(q => { const n = app.querySelector(q); return [q, n ? n.scrollTop : 0]; }), antes = app.dataset.p;
     if (ui.pant === 'entrenando' && !E.sesion) ui.pant = 'rutina'; if (ui.pant === 'editor' && !E.borrador) ui.pant = 'mias'; if (ui.pant === 'biblioteca' && ui.agrega && !E.borrador) ui.agrega = false; if (ui.pant === 'biblioteca' && ui.agrega && ancho()) ui.pant = 'editor';
     if (ui.pant === 'mias' || ui.pant === 'rutina') sueltaB(); const p = ui.pant + (ui.pant === 'niveles' ? ui.fam + ui.niv : ''); if (antes !== p || ui.bib.arriba) ui.ver = 60;
-    app.innerHTML = { rutina: vRutina, entrenando: vEntrenando, niveles: vNiveles, fin: vFin, mias: vMias, editor: vEditor, biblioteca: vBiblioteca }[ui.pant]() + infoUI() + eligeUI(); app.dataset.p = p;
+    app.innerHTML = { rutina: vRutina, entrenando: vEntrenando, niveles: vNiveles, fin: vFin, mias: vMias, editor: vEditor, biblioteca: vBiblioteca }[ui.pant]() + infoUI() + eligeUI() + saleUI(); app.dataset.p = p;
     if (antes === p) top.forEach(([q, y]) => { const n = app.querySelector(q); if (n) n.scrollTop = y; }); if (ui.bib.arriba) { ui.bib.arriba = 0; const n = document.getElementById('res'); if (n) n.scrollTop = 0; }
-    if (foco && antes === p) { const t = document.getElementById(foco[0]); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(foco[1], foco[2]); } catch (_) { /* no es de texto */ } } }
-    if (seguro && Date.now() - seguro.t < 5000) app.querySelectorAll(`[data-a="${seguro.k}"]`).forEach(n => { if ((n.dataset.v || '') === seguro.v) n.textContent = n.dataset.seguro || (seguro.k === 'nuevaR' ? '¿Descartar la otra? Toca otra vez' : 'Se pierde la anterior: toca otra vez'); });
-    dibuja(performance.now());
+    if (ui.sale && !app.contains(document.activeElement)) { const g = app.querySelector('#saleG:not([disabled])'); if (g) g.focus({ preventScroll: true }); }
+    if (ui.sube) { ui.sube = 0; const n = document.getElementById('orden'); if (n) n.scrollTop = 0; } if (foco && antes === p) { const t = document.getElementById(foco[0]); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(foco[1], foco[2]); } catch (_) { /* no es de texto */ } } }
+    if (seguro && Date.now() - seguro.t < 5000) app.querySelectorAll(`[data-a="${seguro.k}"]`).forEach(n => { if ((n.dataset.v || '') === seguro.v) n.textContent = n.dataset.seguro || 'Se pierde la anterior: toca otra vez'; });
+    anima(); dibuja(performance.now());
   }
   const refresca = () => { const n = document.getElementById('res'); if (n) { ui.ver = 60; n.innerHTML = resHTML(agregando()); n.scrollTop = 0; dibuja(performance.now()); } };
   app.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b || b.tagName === 'FORM' || b.disabled || (b.classList.contains('velo') && ev.target !== b)) return; prepara(); if (b.tagName !== 'A') ev.preventDefault(); const f = ACC[b.dataset.a]; if (f) { f(b.dataset.v, b); pinta(); } });
+  /* Arrastrar en el editor: con el asa (ratón o dedo) o, con ratón, desde cualquier parte libre del encabezado. Las flechas siguen igual. */
+  let jala = null;
+  const linea = document.createElement('div'); linea.className = 'linea';
+  const caja = n => { const r = n.getBoundingClientRect(), d = jala && jala.va && n === jala.nodo ? jala.dy : 0; return { top: r.top - d, bottom: r.bottom - d, medio: (r.top + r.bottom) / 2 - d }; };
+  function hueco(y) { // dónde caería: {j, b} y a qué altura va la línea
+    const o = document.getElementById('orden'), filas = [...o.children].filter(n => n.matches(jala.nodo.matches('.fijo') ? '.ren.fijo' : '.ren:not(.fijo),.bloque')); let l = filas, b = 0, dentro = null;
+    if (jala.n < 2 && !jala.nodo.matches('.bloque,.fijo')) { dentro = filas.find(n => { const r = caja(n); return n.matches('.bloque') && y > r.top + 10 && y < r.bottom - 10; }); if (dentro) { l = [...dentro.querySelectorAll('.ren')]; b = +dentro.dataset.b; } }
+    const q = l.findIndex(n => y < caja(n).medio), n = q < 0 ? l[l.length - 1] : l[q], j = +n.dataset.k + (q < 0 ? +(n.dataset.n || 1) : 0), a = q > 0 ? l[q - 1] : null;
+    return { j, b, y: q < 0 ? caja(n).bottom + 5 : a ? (caja(a).bottom + caja(n).top) / 2 : caja(n).top - 5, dentro: !!dentro };
+  }
+  function sueltaJ(hazlo) {
+    const s = jala; jala = null; if (!s) return; cancelAnimationFrame(s.cuadro); linea.remove(); app.classList.remove('arrastra'); if (!s.va) return; s.nodo.classList.remove('llevado'); s.nodo.style.transform = '';
+    if (hazlo && s.a && s.nodo.isConnected && E.borrador) { const l = E.borrador.items, antes = JSON.stringify(l); R.lleva(l, s.k, s.n, s.a.j, s.a.b); if (JSON.stringify(l) !== antes) guarda(); pinta(); }
+  }
+  function sigueJ() {
+    const s = jala; if (!s || !s.va) return; if (!s.nodo.isConnected) { sueltaJ(false); return; }
+    const o = document.getElementById('orden'), v = s.rueda.getBoundingClientRect(), arriba = Math.max(0, v.top), abajo = Math.min(innerHeight, v.bottom), p = s.y < arriba + 50 ? -9 : s.y > abajo - 50 ? 9 : 0; if (p) s.rueda.scrollTop += p;
+    s.dy = s.y - s.y0 + s.rueda.scrollTop - s.r0; s.nodo.style.transform = `translateY(${s.dy}px)`; s.a = hueco(s.y);
+    linea.className = 'linea' + (s.a.dentro ? ' dentro' : ''); linea.style.top = s.a.y - o.getBoundingClientRect().top + o.scrollTop + 'px'; if (linea.parentNode !== o) o.appendChild(linea); s.cuadro = requestAnimationFrame(sigueJ);
+  }
+  app.addEventListener('pointerdown', ev => {
+    if (ui.pant !== 'editor' || jala || ev.button || !ev.isPrimary) return; const asa = ev.target.closest('.asa'), cab = asa || (ev.pointerType === 'mouse' && !ev.target.closest('button,input,select,.campos') && ev.target.closest('.rcab,.bcab')); if (!cab) return;
+    const nodo = cab.closest('.ren') || cab.closest('.bloque'); if (!nodo) return; let rueda = nodo.parentNode; while (rueda !== app && !(/auto|scroll/.test(getComputedStyle(rueda).overflowY) && rueda.scrollHeight > rueda.clientHeight)) rueda = rueda.parentNode; if (rueda === app) rueda = document.scrollingElement;
+    ev.preventDefault(); jala = { id: ev.pointerId, nodo, k: +nodo.dataset.k, n: +(nodo.dataset.n || 1), y0: ev.clientY, y: ev.clientY, dy: 0, rueda, r0: rueda.scrollTop, va: false };
+  });
+  addEventListener('pointermove', ev => { const s = jala; if (!s || ev.pointerId !== s.id) return; s.y = ev.clientY; if (!s.va && Math.abs(s.y - s.y0) > 5) { s.va = true; s.nodo.classList.add('llevado'); app.classList.add('arrastra'); sigueJ(); } });
+  addEventListener('pointerup', ev => { if (jala && ev.pointerId === jala.id) { jala.y = ev.clientY; if (jala.va) { cancelAnimationFrame(jala.cuadro); jala.a = hueco(jala.y); } sueltaJ(true); } });
+  addEventListener('pointercancel', () => sueltaJ(false)); addEventListener('blur', () => sueltaJ(false)); addEventListener('keydown', ev => { if (ev.key === 'Escape' && jala) sueltaJ(false); });
   app.addEventListener('submit', ev => { ev.preventDefault(); clearTimeout(espera); if (ev.target.dataset.a === 'guardarF') { const n = document.getElementById('nombreR').value.trim() || cabeza(); E.mias.push({ id: nuevoId(), nombre: libre(n.slice(0, 60)), items: copiaDe(E.rutina), creada: hoy() }); ui.guardar = null; ui.dicho = `«${E.mias[E.mias.length - 1].nombre}» quedó en Mis rutinas.`; guarda(); pinta(); return; } armaTexto(); const t = document.getElementById('texto'); if (t && !MAC) t.blur(); pinta(); });
   app.addEventListener('input', ev => { const t = ev.target; if (t.id === 'texto') { ui.texto = t.value; enVivo(); } if (t.id === 'nombreR') ui.guardar = t.value; if (t.id === 'nomB') { E.borrador.nombre = t.value; guarda(); } if (t.id === 'busca') { ui.bib.q = t.value; refresca(); } if (t.id === 'pega') { leeTraida(t.value); if (ui.traer.r) pinta(); }
     if (t.dataset.ed) { const v = parseFloat(t.value.replace(',', '.')); if (Number.isFinite(v)) pone(+t.dataset.k, t.dataset.ed, v); } if (t.dataset.kg) { const v = parseFloat(t.value.replace(',', '.')); ui.kg[t.dataset.kg] = v > 0 && v <= 500 ? v : 0; } });
@@ -399,14 +462,14 @@
     guardado(r) { const m = r.ok ? '' : 'No se guardó: ' + r.detalle; if (m !== ui.error) { ui.error = m; if (ui.pant === 'rutina') pinta(); } },
     visible() { if (ui.pant === 'rutina' && otroDia()) guarda(); pinta(); },
     /* Desde Pendientes: abre esa rutina. Si toca hoy queda como «Rutina de hoy»; si es de otro día se abre para verla. */
-    abre(id) { const m = E.mias.find(x => x.id === id); if (!m) return; if (ui.pant === 'entrenando' && E.sesion) { if (E.sesion.mia === id) return; ACC.salir(); } /* lo que ibas haciendo queda «a la mitad» */ ui.info = null; ui.elige = null; if (tocan().includes(m)) { ACC.rutina(); if (!E.hecha || E.hecha.mia !== id) { ponMia(m); guarda(); } } else { ACC.mias(); ACC.editarR(id); } pinta(); },
+    abre(id) { const m = E.mias.find(x => x.id === id); if (!m) return; if (agregando() && (tocan().includes(m) || E.borrador.id !== id) && pideSalir('abre', id)) { pinta(); return; } if (ui.pant === 'entrenando' && E.sesion) { if (E.sesion.mia === id) return; ACC.salir(); } /* lo que ibas haciendo queda «a la mitad» */ ui.info = null; ui.elige = null; if (tocan().includes(m)) { ACC.rutina(); if (!E.hecha || E.hecha.mia !== id) { ponMia(m); guarda(); } } else { ui.traer = null; ACC.editarR(id); } pinta(); },
     /* Desde Alarmas: abre sus días, hora y «Avisarme». */
-    edita(id) { if (!E.mias.some(x => x.id === id)) return; if (ui.pant === 'entrenando' && E.sesion) ACC.salir(); ui.info = null; ui.elige = null; ACC.mias(); ACC.editarR(id); pinta(); },
+    edita(id) { if (!E.mias.some(x => x.id === id)) return; if (ui.pant === 'entrenando' && E.sesion) ACC.salir(); ui.info = null; ui.elige = null; ui.traer = null; ACC.editarR(id); pinta(); },
     copiado(r) { ui.dicho = r.ok ? 'Copiada. En el iPhone o iPad abre Entrenamiento desde su ícono › Mis rutinas › Traer rutina › Pegar. Si no aparece, mándatela por Notas o Mensajes.' : 'No se pudo copiar.'; if (ui.pant === 'mias') pinta(); },
     prueba: () => ({ E, ui })
   };
   if (!MAC && 'serviceWorker' in navigator && location.protocol.startsWith('http')) { // se actualiza sola: baja lo nuevo y se recarga cuando no interrumpe
-    const habia = !!navigator.serviceWorker.controller; let toca = false; const recarga = () => { if (toca && !E.sesion && ['rutina', 'mias', 'niveles', 'fin'].includes(ui.pant) && !ui.texto && ui.guardar === null && ui.traer === null) { toca = false; location.reload(); } };
+    const habia = !!navigator.serviceWorker.controller; let toca = false; const recarga = () => { if (toca && !E.sesion && ['rutina', 'mias', 'niveles', 'fin'].includes(ui.pant) && !ui.texto && ui.guardar === null && ui.traer === null && !ui.sale) { toca = false; location.reload(); } };
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia) { toca = true; recarga(); } }); setInterval(recarga, 3000);
     navigator.serviceWorker.register('sw.js').then(g => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') g.update().catch(() => {}); }); }).catch(() => {});
   }
